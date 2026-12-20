@@ -1,0 +1,68 @@
+package com.sctelemetry.mfd.data
+
+import android.content.Context
+
+data class ConnectionConfig(
+    val host: String = DEFAULT_HOST,
+    val port: Int = DEFAULT_PORT,
+    val passphrase: String = "",
+    val uiFpsCap: Int = DEFAULT_UI_FPS,
+    val autoModeEnabled: Boolean = false
+) {
+    override fun toString(): String =
+        "ConnectionConfig(host=$host, port=$port, passphrase=***, uiFpsCap=$uiFpsCap, autoModeEnabled=$autoModeEnabled)"
+
+    companion object {
+        const val DEFAULT_HOST = "127.0.0.1"
+        const val DEFAULT_PORT = 2942
+        const val DEFAULT_UI_FPS = 15
+        const val MAX_PASSPHRASE_LENGTH = 128
+
+        private const val PREFS_NAME = "sc_telemetry_mfd_prefs"
+        private const val KEY_HOST = "host"
+        private const val KEY_PORT = "port"
+        private const val KEY_PASSPHRASE = "passphrase"
+        private const val KEY_UI_FPS = "ui_fps_cap"
+        private const val KEY_AUTO_MODE = "auto_mode_enabled"
+
+        fun validatePassphrase(raw: String): Result<String> {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return Result.success("")
+            if (trimmed.length > MAX_PASSPHRASE_LENGTH) {
+                return Result.failure(
+                    IllegalArgumentException("Passphrase must be at most $MAX_PASSPHRASE_LENGTH characters.")
+                )
+            }
+            for (ch in trimmed) {
+                if (ch.code !in 0x20..0x7E) {
+                    return Result.failure(
+                        IllegalArgumentException("Passphrase may only contain printable ASCII characters.")
+                    )
+                }
+            }
+            return Result.success(trimmed)
+        }
+
+        fun load(context: Context): ConnectionConfig {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            return ConnectionConfig(
+                host = prefs.getString(KEY_HOST, DEFAULT_HOST) ?: DEFAULT_HOST,
+                port = prefs.getInt(KEY_PORT, DEFAULT_PORT),
+                passphrase = prefs.getString(KEY_PASSPHRASE, "") ?: "",
+                uiFpsCap = prefs.getInt(KEY_UI_FPS, DEFAULT_UI_FPS),
+                autoModeEnabled = prefs.getBoolean(KEY_AUTO_MODE, false)
+            )
+        }
+
+        fun save(context: Context, config: ConnectionConfig) {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit()
+                .putString(KEY_HOST, config.host.trim())
+                .putInt(KEY_PORT, config.port.coerceIn(1024, 65535))
+                .putString(KEY_PASSPHRASE, config.passphrase.trim())
+                .putInt(KEY_UI_FPS, config.uiFpsCap.coerceIn(5, 30))
+                .putBoolean(KEY_AUTO_MODE, config.autoModeEnabled)
+                .apply()
+        }
+    }
+}

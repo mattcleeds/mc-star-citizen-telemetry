@@ -1,0 +1,40 @@
+package com.sctelemetry.mfd
+
+import com.sctelemetry.mfd.data.ConnectionConfig
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ConnectionConfigTest {
+
+    @Test
+    fun passphraseValidationAcceptsTrimmedPrintableAscii() {
+        val result = ConnectionConfig.validatePassphrase("  pilot-vanguard-42 \n")
+        assertTrue(result.isSuccess)
+        assertEquals("pilot-vanguard-42", result.getOrNull())
+    }
+
+    @Test
+    fun passphraseValidationAcceptsEmpty() {
+        val result = ConnectionConfig.validatePassphrase("   ")
+        assertTrue(result.isSuccess)
+        assertEquals("", result.getOrNull())
+    }
+
+    @Test
+    fun passphraseValidationRejectsTooLong() {
+        val tooLong = "a".repeat(ConnectionConfig.MAX_PASSPHRASE_LENGTH + 1)
+        assertTrue(ConnectionConfig.validatePassphrase(tooLong).isFailure)
+    }
+
+    @Test
+    fun passphraseValidationRejectsNonAscii() {
+        assertTrue(ConnectionConfig.validatePassphrase("pilot-vänguard").isFailure)
+    }
+
+    @Test
+    fun toStringNeverLeaksPassphrase() {
+        val cfg = ConnectionConfig(host = "192.168.1.50", port = 2942, passphrase = "super-secret-token")
+        assertTrue(!cfg.toString().contains("super-secret-token"))
+    }
+}

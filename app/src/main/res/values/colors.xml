@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mfd_bg">#060B10</color>
+    <color name="mfd_surface">#0C1620</color>
+    <color name="mfd_surface_alt">#101F2D</color>
+    <color name="mfd_border">#1D384D</color>
+    <color name="mfd_border_bright">#2E6C8C</color>
+
+    <color name="mfd_cyan">#38E0FF</color>
+    <color name="mfd_cyan_dim">#1B5C70</color>
+    <color name="mfd_green">#2CE68B</color>
+    <color name="mfd_amber">#FF9E2C</color>
+    <color name="mfd_red">#FF3B3B</color>
+    <color name="mfd_purple">#B388FF</color>
+
+    <color name="mfd_text_primary">#E6F6FF</color>
+    <color name="mfd_text_secondary">#8BB6CC</color>
+    <color name="mfd_text_muted">#4C6D80</color>
+</resources>

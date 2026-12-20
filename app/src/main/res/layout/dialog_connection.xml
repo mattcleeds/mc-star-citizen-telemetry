@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/mfd_surface"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="monospace"
+        android:text="STAR CITIZEN TELEMETRY CONNECTION"
+        android:textColor="@color/mfd_cyan"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:fontFamily="monospace"
+        android:text="Wi-Fi: Use PC LAN IP + set SC 'Local Services Access' to External.\nUSB: Use 127.0.0.1 with 'adb reverse tcp:2942 tcp:2942'."
+        android:textColor="@color/mfd_text_secondary"
+        android:textSize="11sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+        <TextView
+            android:id="@+id/btnPresetUsb"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_action_btn"
+            android:fontFamily="monospace"
+            android:paddingStart="10dp"
+            android:paddingTop="5dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="5dp"
+            android:text="USB (127.0.0.1)"
+            android:textColor="@color/mfd_cyan"
+            android:textSize="11sp" />
+        <TextView
+            android:id="@+id/btnPresetLan"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_action_btn"
+            android:fontFamily="monospace"
+            android:paddingStart="10dp"
+            android:paddingTop="5dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="5dp"
+            android:text="LAN (192.168.1.x)"
+            android:textColor="@color/mfd_cyan"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="2"
+            android:orientation="vertical">
+            <TextView style="@style/MfdMetricLabel" android:text="PC HOST / IP" />
+            <EditText
+                android:id="@+id/etHost"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:hint="192.168.1.50"
+                android:inputType="textUri"
+                android:singleLine="true"
+                android:textColor="@color/mfd_text_primary"
+                android:textColorHint="@color/mfd_text_muted"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView style="@style/MfdMetricLabel" android:text="PORT" />
+            <EditText
+                android:id="@+id/etPort"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:hint="2942"
+                android:inputType="number"
+                android:singleLine="true"
+                android:textColor="@color/mfd_text_primary"
+                android:textColorHint="@color/mfd_text_muted"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView style="@style/MfdMetricLabel" android:layout_marginTop="8dp" android:text="GAME TELEMETRY PASSPHRASE (Options > Comms, FOIP, VR)" />
+    <EditText
+        android:id="@+id/etPassphrase"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="monospace"
+        android:hint="Paste passphrase from Star Citizen"
+        android:inputType="textVisiblePassword"
+        android:singleLine="true"
+        android:textColor="@color/mfd_text_primary"
+        android:textColorHint="@color/mfd_text_muted"
+        android:textSize="14sp" />
+
+    <TextView style="@style/MfdMetricLabel" android:layout_marginTop="8dp" android:text="TABLET UI REFRESH CAP (FPS — 15 RECOMMENDED FOR TAB A)" />
+    <EditText
+        android:id="@+id/etFpsCap"
+        android:layout_width="100dp"
+        android:layout_height="wrap_content"
+        android:fontFamily="monospace"
+        android:hint="15"
+        android:inputType="number"
+        android:singleLine="true"
+        android:textColor="@color/mfd_text_primary"
+        android:textColorHint="@color/mfd_text_muted"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/tvDialogError"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:fontFamily="monospace"
+        android:textColor="@color/mfd_red"
+        android:textSize="11sp"
+        android:visibility="gone" />
+</LinearLayout>

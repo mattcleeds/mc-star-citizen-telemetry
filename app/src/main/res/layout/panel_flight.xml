@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="6dp">
+
+        <com.sctelemetry.mfd.ui.CompassHeadingView
+            android:id="@+id/compassFlight"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_marginBottom="6dp" />
+
+        <!-- Primary Flight Metrics -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:background="@drawable/bg_panel"
+            android:orientation="vertical"
+            android:padding="8dp">
+
+            <TextView style="@style/MfdPanelHeader" android:text="FLIGHT TELEMETRY" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/MfdMetricLabel" android:text="SPEED" />
+                    <TextView android:id="@+id/tvFlightSpeed" style="@style/MfdMetricValue" android:text="--- m/s" android:textColor="@color/mfd_cyan" android:textSize="24sp" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/MfdMetricLabel" android:text="VERT SPEED" />
+                    <TextView android:id="@+id/tvVsi" style="@style/MfdMetricValue" android:text="--- m/s" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/MfdMetricLabel" android:text="ALTITUDE ASL" />
+                    <TextView android:id="@+id/tvFlightAlt" style="@style/MfdMetricValue" android:text="---" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/MfdMetricLabel" android:text="RADAR ALT" />
+                    <TextView android:id="@+id/tvFlightRadarAlt" style="@style/MfdMetricValue" android:text="---" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/MfdMetricLabel" android:text="G-FORCE / PEAK" />
+                    <TextView android:id="@+id/tvFlightG" style="@style/MfdMetricValue" android:text="---" android:textSize="15sp" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/MfdMetricLabel" android:text="ATMO DENSITY" />
+                    <TextView android:id="@+id/tvAtmoDensity" style="@style/MfdMetricValue" android:text="---" android:textSize="15sp" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/MfdMetricLabel" android:text="SURFACE / DOORS" />
+                    <TextView android:id="@+id/tvSurfaceDoors" style="@style/MfdMetricValue" android:text="---" android:textSize="14sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <com.sctelemetry.mfd.ui.GaugeBarView android:id="@+id/barFlightH2" android:layout_width="match_parent" android:layout_height="30dp" android:layout_marginTop="8dp" />
+            <com.sctelemetry.mfd.ui.GaugeBarView android:id="@+id/barFlightQt" android:layout_width="match_parent" android:layout_height="30dp" android:layout_marginTop="3dp" />
+            <com.sctelemetry.mfd.ui.GaugeBarView android:id="@+id/barFlightBoost" android:layout_width="match_parent" android:layout_height="30dp" android:layout_marginTop="3dp" />
+        </LinearLayout>
+
+        <!-- Quantum Travel Panel -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:background="@drawable/bg_panel"
+            android:orientation="vertical"
+            android:padding="8dp">
+
+            <TextView style="@style/MfdPanelHeader" android:text="QUANTUM DRIVE" />
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <TextView android:id="@+id/tvQtState" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="monospace" android:text="STATE: ---" android:textColor="@color/mfd_cyan" android:textSize="13sp" android:textStyle="bold" />
+                <TextView android:id="@+id/tvQtDest" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.5" android:fontFamily="monospace" android:gravity="end" android:text="DEST: ---" android:textColor="@color/mfd_text_primary" android:textSize="12sp" />
+            </LinearLayout>
+
+            <com.sctelemetry.mfd.ui.GaugeBarView android:id="@+id/barQtSpool" android:layout_width="match_parent" android:layout_height="28dp" android:layout_marginTop="4dp" />
+            <com.sctelemetry.mfd.ui.GaugeBarView android:id="@+id/barQtCalib" android:layout_width="match_parent" android:layout_height="28dp" android:layout_marginTop="3dp" />
+
+            <TextView android:id="@+id/tvQtEtaDist" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:fontFamily="monospace" android:text="ETA: ---   DIST: ---" android:textColor="@color/mfd_text_secondary" android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- IFCS & Mechanical State Pills -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_panel"
+            android:orientation="vertical"
+            android:padding="8dp">
+
+            <TextView style="@style/MfdPanelHeader" android:text="IFCS &amp; FLIGHT SYSTEMS" />
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <TextView android:id="@+id/pillFlightMode" style="@style/MfdPill" android:text="MODE" />
+                <TextView android:id="@+id/pillFlightGear" style="@style/MfdPill" android:text="GEAR" />
+                <TextView android:id="@+id/pillFlightVtol" style="@style/MfdPill" android:text="VTOL" />
+                <TextView android:id="@+id/pillFlightLights" style="@style/MfdPill" android:text="LIGHTS" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <TextView android:id="@+id/pillIfcsCoupled" style="@style/MfdPill" android:text="COUPLED" />
+                <TextView android:id="@+id/pillIfcsCruise" style="@style/MfdPill" android:text="CRUISE" />
+                <TextView android:id="@+id/pillIfcsSpdLim" style="@style/MfdPill" android:text="SPD LIM" />
+                <TextView android:id="@+id/pillIfcsGSafe" style="@style/MfdPill" android:text="G-SAFE" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <TextView android:id="@+id/pillIfcsEsp" style="@style/MfdPill" android:text="ESP" />
+                <TextView android:id="@+id/pillIfcsGrav" style="@style/MfdPill" android:text="GRAV CMP" />
+                <TextView android:id="@+id/pillIfcsProx" style="@style/MfdPill" android:text="PROX AST" />
+                <TextView android:id="@+id/pillIfcsNvg" style="@style/MfdPill" android:text="NVG" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>
