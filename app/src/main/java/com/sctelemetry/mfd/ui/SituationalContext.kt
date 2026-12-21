@@ -40,7 +40,8 @@ enum class ControlsSituation {
     VEHICLE_MINING,
     VEHICLE_SALVAGE,
     VEHICLE_REFUEL,
-    VEHICLE_GROUND
+    VEHICLE_GROUND,
+    VEHICLE_GRAVLEV
 }
 
 data class SituationalSnapshot(
@@ -133,7 +134,6 @@ object SituationalContextResolver {
             }
         }
 
-        val isGroundOrGrav = vType == VehicleType.VEHICLE_TYPE_GROUND || vType == VehicleType.VEHICLE_TYPE_GRAVLEV
         val controlsSituation = when (topRight) {
             TopRightPanelMode.VEHICLE_MINING -> ControlsSituation.VEHICLE_MINING
             TopRightPanelMode.VEHICLE_SALVAGE -> ControlsSituation.VEHICLE_SALVAGE
@@ -142,7 +142,11 @@ object SituationalContextResolver {
             TopRightPanelMode.VEHICLE_REFUEL -> ControlsSituation.VEHICLE_REFUEL
             TopRightPanelMode.VEHICLE_TURRET -> ControlsSituation.VEHICLE_TURRET
             TopRightPanelMode.VEHICLE_NAV_QUANTUM -> ControlsSituation.VEHICLE_NAV
-            else -> if (isGroundOrGrav) ControlsSituation.VEHICLE_GROUND else ControlsSituation.VEHICLE_SCM_COMBAT
+            else -> when (vType) {
+                VehicleType.VEHICLE_TYPE_GROUND -> ControlsSituation.VEHICLE_GROUND
+                VehicleType.VEHICLE_TYPE_GRAVLEV -> ControlsSituation.VEHICLE_GRAVLEV
+                else -> ControlsSituation.VEHICLE_SCM_COMBAT
+            }
         }
 
         val vehiclePrefix = TelemetryFormatters.formatVehicleType(vType)

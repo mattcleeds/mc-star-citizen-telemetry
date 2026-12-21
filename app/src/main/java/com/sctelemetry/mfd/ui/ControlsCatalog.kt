@@ -17,8 +17,8 @@ data class ControlSection(
 
 /**
  * Classifies and curates Star Citizen ListTriggerableActions into:
- * - Always-pinned utility bar (WIPE VISOR + key situational shortcuts)
- * - Situational MAIN sections (On-Foot Explore / Team Combat / Vehicle + Operator Mode)
+ * - Always-pinned Favourites bar (WIPE VISOR + key situational shortcuts)
+ * - Situational MAIN sections (with strict per-mode filtering & zero duplicates from Favourites)
  * - Dedicated EMOTES catalog
  * - Unfiltered ALL actions fallback
  */
@@ -100,29 +100,44 @@ object ControlsCatalog {
             addMatch(null, "MOBIGLAS") { a ->
                 a.actionName.lowercase(Locale.US).contains("mobiglas")
             }
+            addMatch(null, "CAMERA") { a ->
+                a.actionName.lowercase(Locale.US).contains("camera")
+            }
         } else {
+            val isGroundOrGrav = situation == ControlsSituation.VEHICLE_GROUND ||
+                situation == ControlsSituation.VEHICLE_GRAVLEV
+
             addMatch(null, "LIGHTS") { a ->
                 val n = a.actionName.lowercase(Locale.US)
-                n == "v_lights" || (n.startsWith("v_") && n.contains("light"))
+                n == "v_lights" || (n.startsWith("v_") && n.contains("light") && !n.contains("night_vision"))
             }
             addMatch(null, "PING") { a ->
                 val n = a.actionName.lowercase(Locale.US)
                 n.contains("invoke_ping") || n.contains("ping")
             }
-            addMatch(null, "GEAR") { a ->
-                val n = a.actionName.lowercase(Locale.US)
-                n.contains("landing_system") || n.contains("landing_gear")
+            if (!isGroundOrGrav) {
+                addMatch(null, "GEAR") { a ->
+                    val n = a.actionName.lowercase(Locale.US)
+                    n.contains("landing_system") || n.contains("landing_gear")
+                }
             }
             addMatch(null, "DOORS") { a ->
                 val n = a.actionName.lowercase(Locale.US)
-                n.contains("doors_toggle_all") || (n.contains("door") && !n.contains("lock"))
+                n == "v_doors_toggle_all" || (n.contains("door") && !n.contains("lock"))
+            }
+            addMatch(null, "DOOR LOCKS") { a ->
+                val n = a.actionName.lowercase(Locale.US)
+                n == "v_doors_toggle_lock_all" || (n.contains("door") && n.contains("lock"))
             }
             addMatch(null, "MOBIGLAS") { a ->
                 a.actionName.lowercase(Locale.US).contains("mobiglas")
             }
+            addMatch(null, "CAMERA") { a ->
+                a.actionName.lowercase(Locale.US).contains("camera")
+            }
         }
 
-        return result.take(5)
+        return result
     }
 
     fun buildSections(
@@ -176,11 +191,18 @@ object ControlsCatalog {
     ): List<ControlSection> {
         if (actions.isEmpty()) return emptyList()
 
+        // Exclude any action already shown in the top Favourites bar + any mode-inapplicable action
+        val pinnedNames = resolvePinnedActions(actions, situation).map { it.actionName }.toSet()
+        val eligible = actions.filter { a ->
+            !pinnedNames.contains(a.actionName) && !isExcludedInSituation(a, situation)
+        }
+        if (eligible.isEmpty()) return emptyList()
+
         val sections = mutableListOf<ControlSection>()
         val placed = mutableSetOf<String>()
 
         fun addSection(title: String, predicate: (TriggerableAction) -> Boolean) {
-            val matched = actions.filter { !placed.contains(it.actionName) && predicate(it) }
+            val matched = eligible.filter { !placed.contains(it.actionName) && predicate(it) }
             if (matched.isNotEmpty()) {
                 matched.forEach { placed.add(it.actionName) }
                 sections.add(ControlSection(title, matched.map(::toSpec)))
@@ -234,21 +256,114 @@ object ControlsCatalog {
                 addSection("SHIP SYSTEMS & POWER") { isShipSystemAction(it) || isPowerAction(it) }
             }
             ControlsSituation.VEHICLE_GROUND -> {
-                addSection("GROUND / GRAVLEV SYSTEMS") { isShipSystemAction(it) || isGroundFlightAction(it) }
+                addSection("GROUND VEHICLE SYSTEMS") { isShipSystemAction(it) || isGroundFlightAction(it) }
                 addSection("WEAPONS & TURRET") { isVehicleCombatAction(it) || isScanningAction(it) }
+                addSection("POWER") { isPowerAction(it) }
+            }
+            ControlsSituation.VEHICLE_GRAVLEV -> {
+                addSection("GRAVLEV SYSTEMS & FLIGHT") { isShipSystemAction(it) || isFlightAction(it) || isGroundFlightAction(it) }
+                addSection("WEAPONS & SENSORS") { isVehicleCombatAction(it) || isScanningAction(it) }
                 addSection("POWER") { isPowerAction(it) }
             }
         }
 
-        // Graceful fallback so unexpected live server action names are never silently hidden
+        // Graceful fallback for unknown future live actions (already pre-filtered by isExcludedInSituation)
         val isOnFoot = situation == ControlsSituation.ON_FOOT_EXPLORE || situation == ControlsSituation.ON_FOOT_COMBAT
         addSection("OTHER CONTEXT ACTIONS") { a ->
             if (isEmoteAction(a)) return@addSection false
             val n = a.actionName.lowercase(Locale.US)
-            if (isOnFoot) !n.startsWith("v_") else n.startsWith("v_") || !isOnFootCombatAction(a)
+            if (isOnFoot) !n.startsWith("v_") else n.startsWith("v_")
         }
 
         return sections
+    }
+
+    private fun isExcludedInSituation(action: TriggerableAction, situation: ControlsSituation): Boolean {
+        val n = action.actionName.lowercase(Locale.US)
+        val isOnFoot = situation == ControlsSituation.ON_FOOT_EXPLORE || situation == ControlsSituation.ON_FOOT_COMBAT
+        if (isOnFoot) {
+            return n.startsWith("v_")
+        }
+
+        // All seated vehicle modes exclude on-foot FPS actions, flashlight, helmet/medpen/interaction
+        if (isOnFootCombatAction(action) || n.contains("flashlight") || n.contains("headlamp")) {
+            return true
+        }
+        if (n.startsWith("pc_") && !n.contains("mobiglas") && !n.contains("camera")) {
+            return true
+        }
+
+        val isQuantum = n.contains("quantum") || n.contains("qt_")
+        val isWeaponStaggerOrGimbal = n.contains("stagger") || (n.contains("gimbal") && !isSalvageAction(action))
+        val isPowerWeapons = n.contains("power") && n.contains("weapon")
+
+        return when (situation) {
+            ControlsSituation.VEHICLE_SCM_COMBAT,
+            ControlsSituation.VEHICLE_TURRET -> {
+                n.contains("master_mode_set_scm") ||
+                    isQuantum ||
+                    isMissileAction(action) ||
+                    isMiningAction(action) ||
+                    isSalvageAction(action)
+            }
+            ControlsSituation.VEHICLE_NAV -> {
+                n.contains("master_mode_set_nav") ||
+                    isPowerWeapons ||
+                    isWeaponStaggerOrGimbal ||
+                    isMissileAction(action) ||
+                    isMiningAction(action) ||
+                    isSalvageAction(action)
+            }
+            ControlsSituation.VEHICLE_MISSILE -> {
+                n.contains("master_mode_set_scm") ||
+                    isWeaponStaggerOrGimbal ||
+                    isQuantum ||
+                    isMiningAction(action) ||
+                    isSalvageAction(action)
+            }
+            ControlsSituation.VEHICLE_SCANNING -> {
+                isQuantum ||
+                    isWeaponStaggerOrGimbal ||
+                    isMissileAction(action) ||
+                    isMiningAction(action) ||
+                    isSalvageAction(action)
+            }
+            ControlsSituation.VEHICLE_MINING -> {
+                isQuantum ||
+                    isWeaponStaggerOrGimbal ||
+                    isMissileAction(action) ||
+                    isSalvageAction(action)
+            }
+            ControlsSituation.VEHICLE_SALVAGE -> {
+                isQuantum ||
+                    isWeaponStaggerOrGimbal ||
+                    isMissileAction(action) ||
+                    isMiningAction(action)
+            }
+            ControlsSituation.VEHICLE_REFUEL -> {
+                isWeaponStaggerOrGimbal ||
+                    isMissileAction(action) ||
+                    isMiningAction(action) ||
+                    isSalvageAction(action)
+            }
+            ControlsSituation.VEHICLE_GROUND -> {
+                isQuantum ||
+                    n.contains("vtol") ||
+                    n.contains("decoupling") ||
+                    n.contains("gforce") ||
+                    n.contains("gmeter") ||
+                    isMasterModeAction(action) ||
+                    isMiningAction(action) ||
+                    isSalvageAction(action)
+            }
+            ControlsSituation.VEHICLE_GRAVLEV -> {
+                isQuantum ||
+                    isMasterModeAction(action) ||
+                    isMiningAction(action) ||
+                    isSalvageAction(action)
+            }
+            else -> false
+        }
     }
 
     fun isEmoteAction(action: TriggerableAction): Boolean {
@@ -286,8 +401,12 @@ object ControlsCatalog {
     }
 
     private fun isVehicleCombatAction(action: TriggerableAction): Boolean {
+        if (isEmoteAction(action) || isOnFootCombatAction(action) || isSalvageAction(action) || isMiningAction(action) || isMissileAction(action)) {
+            return false
+        }
         val n = action.actionName.lowercase(Locale.US)
         val c = action.category.lowercase(Locale.US)
+        if (!n.startsWith("v_")) return false
         return c.contains("combat") || c.contains("weapon") || c.contains("turret") ||
             n.contains("countermeasure") || n.contains("decoy") || n.contains("noise") ||
             n.contains("weapon") || n.contains("gimbal") || n.contains("stagger") || n.contains("target")
@@ -315,6 +434,7 @@ object ControlsCatalog {
 
     private fun isSensorPowerAction(action: TriggerableAction): Boolean {
         val n = action.actionName.lowercase(Locale.US)
+        if (!n.startsWith("v_")) return false
         return n.contains("sensor") || n.contains("radar") || n.contains("night_vision") || n.contains("light")
     }
 
@@ -362,6 +482,7 @@ object ControlsCatalog {
     private fun isShipSystemAction(action: TriggerableAction): Boolean {
         val n = action.actionName.lowercase(Locale.US)
         val c = action.category.lowercase(Locale.US)
+        if (!n.startsWith("v_")) return false
         return c.contains("ship system") || c.contains("vehicle") ||
             n.contains("lights") || n.contains("door") || n.contains("night_vision") || n.contains("flightready")
     }

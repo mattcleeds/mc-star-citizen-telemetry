@@ -53,17 +53,17 @@ object DeckBuilder {
                         else -> textPrimary
                     }
                 )
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
                 gravity = Gravity.CENTER
-                maxLines = 1
+                maxLines = 2
                 background = ContextCompat.getDrawable(
                     context,
                     if (spec.highlighted) R.drawable.bg_pill_on else R.drawable.bg_action_btn
                 )
-                minHeight = (40 * density).toInt()
-                setPadding((8 * density).toInt(), (6 * density).toInt(), (8 * density).toInt(), (6 * density).toInt())
+                minHeight = (42 * density).toInt()
+                setPadding((4 * density).toInt(), (5 * density).toInt(), (4 * density).toInt(), (5 * density).toInt())
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    val m = (3 * density).toInt()
+                    val m = (2 * density).toInt()
                     setMargins(m, 0, m, 0)
                 }
                 setOnClickListener { onTrigger(spec.actionName, null) }

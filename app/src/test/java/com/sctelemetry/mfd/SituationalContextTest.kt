@@ -121,7 +121,7 @@ class SituationalContextTest {
 
         val gRes = SituationalContextResolver.resolve(gravlev, false)
         assertEquals(TopLeftPanelMode.VEHICLE_MFD, gRes.topLeft)
-        assertEquals(ControlsSituation.VEHICLE_GROUND, gRes.controlsSituation)
+        assertEquals(ControlsSituation.VEHICLE_GRAVLEV, gRes.controlsSituation)
     }
 
     private fun buildFrame(

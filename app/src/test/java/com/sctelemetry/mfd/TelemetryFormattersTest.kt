@@ -31,6 +31,9 @@ class TelemetryFormattersTest {
         assertEquals("INVOKE PING", TelemetryFormatters.formatActionLabel("v_invoke_ping"))
         assertEquals("SALUTE", TelemetryFormatters.formatActionLabel("emote_salute"))
         assertEquals("VISOR WIPE", TelemetryFormatters.formatActionLabel("visor_wipe"))
+        assertEquals("LAMP", TelemetryFormatters.formatActionLabel("v_toggle_night_vision"))
+        assertEquals("DOORS", TelemetryFormatters.formatActionLabel("v_doors_toggle_all"))
+        assertEquals("DOOR LOCKS", TelemetryFormatters.formatActionLabel("v_doors_toggle_lock_all"))
     }
 
     @Test

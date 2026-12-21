@@ -146,6 +146,15 @@ object TelemetryFormatters {
     }
 
     fun formatActionLabel(actionName: String): String {
+        val lower = actionName.lowercase(Locale.US)
+        when {
+            lower == "v_toggle_night_vision" || lower.contains("night_vision") || lower.contains("light_amplification") ->
+                return "LAMP"
+            lower == "v_doors_toggle_all" ->
+                return "DOORS"
+            lower == "v_doors_toggle_lock_all" ->
+                return "DOOR LOCKS"
+        }
         val cleaned = actionName
             .removePrefix("v_")
             .removePrefix("pc_")
@@ -156,7 +165,13 @@ object TelemetryFormatters {
             .replace("weapon_countermeasure_", "")
             .replace('_', ' ')
             .trim()
-        return cleaned.uppercase(Locale.US).ifEmpty { actionName.uppercase(Locale.US) }
+        val upper = cleaned.uppercase(Locale.US).ifEmpty { actionName.uppercase(Locale.US) }
+        return when (upper) {
+            "NIGHT VISION" -> "LAMP"
+            "DOORS ALL" -> "DOORS"
+            "DOORS LOCK ALL" -> "DOOR LOCKS"
+            else -> upper
+        }
     }
 
     fun formatTriggerStatus(status: TriggerGameActionStatus): String = when (status) {
