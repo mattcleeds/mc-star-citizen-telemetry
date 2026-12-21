@@ -17,6 +17,7 @@ import sc.game.telemetry.v1.Types.ContractDetails
 import sc.game.telemetry.v1.Types.ContractObjective
 import sc.game.telemetry.v1.Types.Countermeasures
 import sc.game.telemetry.v1.Types.EventsFrame
+import sc.game.telemetry.v1.Types.ForceFeedbackFrame
 import sc.game.telemetry.v1.Types.FrameHeader
 import sc.game.telemetry.v1.Types.GameDebugInfo
 import sc.game.telemetry.v1.Types.GameEvent
@@ -27,6 +28,7 @@ import sc.game.telemetry.v1.Types.LocationName
 import sc.game.telemetry.v1.Types.NetworkStats
 import sc.game.telemetry.v1.Types.QuantumTravelState
 import sc.game.telemetry.v1.Types.ServerPerformance
+import sc.game.telemetry.v1.Types.TurretFrame
 import sc.game.telemetry.v1.Types.VehicleAnnunciator
 import sc.game.telemetry.v1.Types.VehicleComponentDeploymentState
 import sc.game.telemetry.v1.Types.VehicleDoorState
@@ -53,7 +55,8 @@ import kotlin.math.sin
 
 /**
  * Interactive local telemetry simulator that emits realistic 20Hz sc.game.telemetry.v1 frames
- * so the Galaxy Tab A dashboard and action buttons can be tested without running Star Citizen.
+ * across all vehicle/operator/on-foot/EVA situations so the Galaxy Tab A dashboard and
+ * Controls deck can be tested thoroughly without running Star Citizen.
  */
 class DemoTelemetrySimulator {
     @Volatile private var sequence = 0L
@@ -67,20 +70,49 @@ class DemoTelemetrySimulator {
     @Volatile private var speedLimiter = true
     @Volatile private var gSafe = true
     @Volatile private var esp = true
+    @Volatile private var nvgEnabled = false
+    @Volatile private var staggeredFire = false
+    @Volatile private var gimbalsLocked = false
     @Volatile private var masterMode = VehicleMasterMode.VEHICLE_MASTER_MODE_SCM
+    @Volatile private var operatorMode = ActorOperatorMode.ACTOR_OPERATOR_MODE_COMBAT
+    @Volatile private var vehicleType = VehicleType.VEHICLE_TYPE_SPACESHIP
+    @Volatile private var vehicleName = "Anvil F7C-M Super Hornet Mk II"
+    @Volatile private var vehicleClassName = "ANVL_Hornet_F7CM_Mk2"
+    @Volatile private var vehicleManufacturer = "Anvil Aerospace"
     @Volatile private var powerWeapons = true
     @Volatile private var powerShields = true
     @Volatile private var powerEngines = true
+    @Volatile private var powerSensors = true
     @Volatile private var decoyCount = 36
     @Volatile private var noiseCount = 6
     @Volatile private var peakG = 2.4f
     @Volatile private var pendingPingUntilMs = 0L
-    @Volatile private var lastEventSeq = -1L
+    @Volatile private var pendingGunfireUntilMs = 0L
+    @Volatile private var pendingEvent: GameEvent.GameEventType? = GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_ENTER_SEAT
     @Volatile private var locomotion = ActorLocomotionState.ACTOR_LOCOMOTION_STATE_SEATED
     @Volatile private var crewRole = ActorCrewRole.ACTOR_CREW_ROLE_PILOT
     @Volatile private var seatName = "Pilot Seat"
+    @Volatile private var contractDeadlineMs = System.currentTimeMillis() + 24L * 60L * 1000L
 
     fun listActions(): List<TriggerableAction> = listOf(
+        // Universal & On-Foot Player utilities
+        action("visor_wipe", "player", false),
+        action("pc_flashlight", "player", false),
+        action("pc_toggle_helmet", "player", false),
+        action("pc_mobiglas", "player", false),
+        action("pc_medpen", "player", false),
+        action("pc_interaction_mode", "player", false),
+        action("pc_camera_toggle", "player", false),
+        // On-Foot Combat
+        action("pc_weapon_reload", "fps_combat", false),
+        action("pc_weapon_firemode", "fps_combat", false),
+        action("pc_weapon_underbarrel", "fps_combat", false),
+        action("pc_throw_grenade", "fps_combat", false),
+        action("pc_holster_weapon", "fps_combat", false),
+        action("pc_toggle_prone", "fps_combat", false),
+        // Flight & Navigation
+        action("v_quantum_drive_engage", "Navigation", true),
+        action("v_atc_request", "Flight", false),
         action("v_toggle_landing_system", "Flight", false),
         action("v_toggle_vtol", "Flight", false),
         action("v_ifcs_toggle_vector_decoupling", "Flight", false),
@@ -88,25 +120,65 @@ class DemoTelemetrySimulator {
         action("v_ifcs_toggle_speed_limiter", "Flight", false),
         action("v_ifcs_toggle_gforce_safety", "Flight", false),
         action("v_ifcs_reset_gmeter_max", "Flight", false),
+        // Ship Systems & Master Modes
         action("v_lights", "Ship Systems", false),
         action("v_doors_toggle_all", "Ship Systems", false),
         action("v_doors_toggle_lock_all", "Ship Systems", false),
+        action("v_toggle_night_vision", "Ship Systems", false),
         action("v_master_mode_set_scm", "Master Modes", false),
         action("v_master_mode_set_nav", "Master Modes", false),
         action("v_master_mode_set_stealth", "Master Modes", false),
+        // Power
         action("v_power_toggle_weapons", "Power", false),
         action("v_power_toggle_shields", "Power", false),
         action("v_power_toggle_thrusters", "Power", false),
+        action("v_power_toggle_sensors", "Power", false),
+        // Combat & Missiles
         action("v_weapon_countermeasure_decoy_launch", "Combat", false),
         action("v_weapon_countermeasure_noise_launch", "Combat", false),
+        action("v_weapon_staggered_fire", "Combat", false),
+        action("v_weapon_cycle_gimbal_mode", "Combat", false),
+        action("v_missile_arm", "Missiles", false),
+        action("v_missile_cycle", "Missiles", false),
+        action("v_missile_salvo_increase", "Missiles", false),
+        // Scanning
         action("v_invoke_ping", "Scanning", true),
-        action("demo_seat_pilot", "Demo Seat / Auto Test", false),
-        action("demo_seat_copilot", "Demo Seat / Auto Test", false),
-        action("demo_on_foot", "Demo Seat / Auto Test", false)
+        action("v_scanning_mode", "Scanning", false),
+        // Mining
+        action("v_mining_toggle_laser", "Mining", false),
+        action("v_mining_switch_mode", "Mining", false),
+        action("v_mining_module_1", "Mining", false),
+        action("v_mining_module_2", "Mining", false),
+        action("v_mining_jettison_cargo", "Mining", true),
+        // Salvage
+        action("v_salvage_toggle_beam", "Salvage", false),
+        action("v_salvage_toggle_fracture", "Salvage", false),
+        action("v_salvage_toggle_gimbal", "Salvage", false),
+        action("v_salvage_cycle_modifiers", "Salvage", false),
+        // Character Emotes (Tactical + Social + Expressions)
+        action("emote_point", "player_emotes", false),
+        action("emote_attention", "player_emotes", false),
+        action("emote_salute", "player_emotes", false),
+        action("emote_wait", "player_emotes", false),
+        action("emote_forward", "player_emotes", false),
+        action("emote_agree", "player_emotes", false),
+        action("emote_disagree", "player_emotes", false),
+        action("emote_threaten", "player_emotes", false),
+        action("emote_wave", "player_emotes", false),
+        action("emote_cheer", "player_emotes", false),
+        action("emote_bow", "player_emotes", false),
+        action("emote_clap", "player_emotes", false),
+        action("emote_dance", "player_emotes", false),
+        action("emote_sit", "player_emotes", false),
+        action("emote_laugh", "player_emotes", false),
+        action("emote_bored", "player_emotes", false),
+        action("emote_gloat", "player_emotes", false),
+        action("emote_rude", "player_emotes", false)
     )
 
     fun triggerAction(actionName: String, holdMs: Int?): ActionTriggerResult {
         when (actionName) {
+            // Flight & Ship state toggles
             "v_toggle_landing_system" -> gearDeployed = !gearDeployed
             "v_toggle_vtol" -> vtolDeployed = !vtolDeployed
             "v_ifcs_toggle_vector_decoupling" -> coupled = !coupled
@@ -117,38 +189,170 @@ class DemoTelemetrySimulator {
             "v_lights" -> lightsOn = !lightsOn
             "v_doors_toggle_all" -> doorsOpen = !doorsOpen
             "v_doors_toggle_lock_all" -> doorsLocked = !doorsLocked
-            "v_master_mode_set_scm" -> masterMode = VehicleMasterMode.VEHICLE_MASTER_MODE_SCM
-            "v_master_mode_set_nav" -> masterMode = VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION
-            "v_master_mode_set_stealth" -> masterMode = VehicleMasterMode.VEHICLE_MASTER_MODE_STEALTH
+            "v_toggle_night_vision" -> nvgEnabled = !nvgEnabled
+            "v_master_mode_set_scm" -> {
+                masterMode = VehicleMasterMode.VEHICLE_MASTER_MODE_SCM
+                operatorMode = ActorOperatorMode.ACTOR_OPERATOR_MODE_COMBAT
+            }
+            "v_master_mode_set_nav" -> {
+                masterMode = VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION
+                operatorMode = ActorOperatorMode.ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION
+            }
+            "v_master_mode_set_stealth" -> {
+                masterMode = VehicleMasterMode.VEHICLE_MASTER_MODE_STEALTH
+                operatorMode = ActorOperatorMode.ACTOR_OPERATOR_MODE_COMBAT
+            }
             "v_power_toggle_weapons" -> powerWeapons = !powerWeapons
             "v_power_toggle_shields" -> powerShields = !powerShields
             "v_power_toggle_thrusters" -> powerEngines = !powerEngines
+            "v_power_toggle_sensors" -> powerSensors = !powerSensors
             "v_weapon_countermeasure_decoy_launch" -> if (decoyCount > 0) decoyCount--
             "v_weapon_countermeasure_noise_launch" -> if (noiseCount > 0) noiseCount--
+            "v_weapon_staggered_fire" -> staggeredFire = !staggeredFire
+            "v_weapon_cycle_gimbal_mode" -> gimbalsLocked = !gimbalsLocked
             "v_invoke_ping" -> pendingPingUntilMs = System.currentTimeMillis() + (holdMs ?: 400)
-            "demo_seat_pilot" -> {
+            "v_scanning_mode" -> {
+                operatorMode = if (operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_SCANNING) {
+                    ActorOperatorMode.ACTOR_OPERATOR_MODE_COMBAT
+                } else {
+                    ActorOperatorMode.ACTOR_OPERATOR_MODE_SCANNING
+                }
+            }
+            "v_missile_arm" -> {
+                masterMode = VehicleMasterMode.VEHICLE_MASTER_MODE_SCM
+                operatorMode = ActorOperatorMode.ACTOR_OPERATOR_MODE_MISSILE
+            }
+
+            // Demo scenario switchers (for testing every situational screen easily)
+            "demo_mode_scm" -> setShipScenario(
+                name = "Anvil F7C-M Super Hornet Mk II",
+                cls = "ANVL_Hornet_F7CM_Mk2",
+                mfg = "Anvil Aerospace",
+                mm = VehicleMasterMode.VEHICLE_MASTER_MODE_SCM,
+                op = ActorOperatorMode.ACTOR_OPERATOR_MODE_COMBAT
+            )
+            "demo_mode_nav" -> setShipScenario(
+                name = "Anvil F7C-M Super Hornet Mk II",
+                cls = "ANVL_Hornet_F7CM_Mk2",
+                mfg = "Anvil Aerospace",
+                mm = VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION,
+                op = ActorOperatorMode.ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION
+            )
+            "demo_mode_missile" -> setShipScenario(
+                name = "Anvil F7C-M Super Hornet Mk II",
+                cls = "ANVL_Hornet_F7CM_Mk2",
+                mfg = "Anvil Aerospace",
+                mm = VehicleMasterMode.VEHICLE_MASTER_MODE_SCM,
+                op = ActorOperatorMode.ACTOR_OPERATOR_MODE_MISSILE
+            )
+            "demo_mode_scan" -> setShipScenario(
+                name = "Anvil Terrapin",
+                cls = "ANVL_Terrapin",
+                mfg = "Anvil Aerospace",
+                mm = VehicleMasterMode.VEHICLE_MASTER_MODE_SCM,
+                op = ActorOperatorMode.ACTOR_OPERATOR_MODE_SCANNING
+            )
+            "demo_mode_mining" -> setShipScenario(
+                name = "MISC Prospector",
+                cls = "MISC_Prospector",
+                mfg = "Musashi Industrial & Starflight Concern",
+                mm = VehicleMasterMode.VEHICLE_MASTER_MODE_SCM,
+                op = ActorOperatorMode.ACTOR_OPERATOR_MODE_MINING
+            )
+            "demo_mode_salvage" -> setShipScenario(
+                name = "Drake Vulture",
+                cls = "DRAK_Vulture",
+                mfg = "Drake Interplanetary",
+                mm = VehicleMasterMode.VEHICLE_MASTER_MODE_SCM,
+                op = ActorOperatorMode.ACTOR_OPERATOR_MODE_SALVAGE
+            )
+            "demo_mode_ground" -> {
                 locomotion = ActorLocomotionState.ACTOR_LOCOMOTION_STATE_SEATED
                 crewRole = ActorCrewRole.ACTOR_CREW_ROLE_PILOT
-                seatName = "Pilot Seat"
+                seatName = "Driver Seat"
+                vehicleType = VehicleType.VEHICLE_TYPE_GROUND
+                vehicleName = "RSI Ursa Rover"
+                vehicleClassName = "RSI_Ursa_Rover"
+                vehicleManufacturer = "Roberts Space Industries"
+                masterMode = VehicleMasterMode.VEHICLE_MASTER_MODE_UNSPECIFIED
+                operatorMode = ActorOperatorMode.ACTOR_OPERATOR_MODE_FLIGHT
+                pendingEvent = GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_ENTER_SEAT
             }
-            "demo_seat_copilot" -> {
+            "demo_mode_gravlev" -> {
                 locomotion = ActorLocomotionState.ACTOR_LOCOMOTION_STATE_SEATED
-                crewRole = ActorCrewRole.ACTOR_CREW_ROLE_CREW
-                seatName = "Co-Pilot Bridge Seat"
+                crewRole = ActorCrewRole.ACTOR_CREW_ROLE_PILOT
+                seatName = "Rider Seat"
+                vehicleType = VehicleType.VEHICLE_TYPE_GRAVLEV
+                vehicleName = "Drake Dragonfly Black"
+                vehicleClassName = "DRAK_Dragonfly"
+                vehicleManufacturer = "Drake Interplanetary"
+                masterMode = VehicleMasterMode.VEHICLE_MASTER_MODE_SCM
+                operatorMode = ActorOperatorMode.ACTOR_OPERATOR_MODE_FLIGHT
+                pendingEvent = GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_ENTER_SEAT
             }
-            "demo_on_foot" -> {
+            "demo_mode_on_foot" -> {
                 locomotion = ActorLocomotionState.ACTOR_LOCOMOTION_STATE_ON_FOOT
                 crewRole = ActorCrewRole.ACTOR_CREW_ROLE_UNSPECIFIED
                 seatName = ""
+                operatorMode = ActorOperatorMode.ACTOR_OPERATOR_MODE_UNSPECIFIED
+                pendingEvent = GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT
             }
-            else -> return ActionTriggerResult(
-                actionName,
-                TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_UNKNOWN_ACTION,
-                "Unknown demo action"
-            )
+            "demo_mode_eva" -> {
+                locomotion = ActorLocomotionState.ACTOR_LOCOMOTION_STATE_EVA
+                crewRole = ActorCrewRole.ACTOR_CREW_ROLE_UNSPECIFIED
+                seatName = ""
+                operatorMode = ActorOperatorMode.ACTOR_OPERATOR_MODE_UNSPECIFIED
+                pendingEvent = GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT
+            }
+            "demo_gunfire_pulse" -> {
+                if (locomotion == ActorLocomotionState.ACTOR_LOCOMOTION_STATE_SEATED) {
+                    locomotion = ActorLocomotionState.ACTOR_LOCOMOTION_STATE_ON_FOOT
+                    crewRole = ActorCrewRole.ACTOR_CREW_ROLE_UNSPECIFIED
+                    seatName = ""
+                }
+                pendingGunfireUntilMs = System.currentTimeMillis() + 600L
+            }
+
+            // Valid simulated actions that don't mutate simulator physics directly
+            "visor_wipe", "pc_flashlight", "pc_toggle_helmet", "pc_mobiglas", "pc_medpen",
+            "pc_interaction_mode", "pc_camera_toggle", "pc_weapon_reload", "pc_weapon_firemode",
+            "pc_weapon_underbarrel", "pc_throw_grenade", "pc_holster_weapon", "pc_toggle_prone",
+            "v_quantum_drive_engage", "v_atc_request", "v_missile_cycle", "v_missile_salvo_increase",
+            "v_mining_toggle_laser", "v_mining_switch_mode", "v_mining_module_1", "v_mining_module_2",
+            "v_mining_jettison_cargo", "v_salvage_toggle_beam", "v_salvage_toggle_fracture",
+            "v_salvage_toggle_gimbal", "v_salvage_cycle_modifiers" -> Unit
+
+            else -> {
+                if (!actionName.startsWith("emote_")) {
+                    return ActionTriggerResult(
+                        actionName,
+                        TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_UNKNOWN_ACTION,
+                        "Unknown demo action"
+                    )
+                }
+            }
         }
         val msg = if (holdMs != null && holdMs > 0) "Demo held ${holdMs}ms" else "Demo OK"
         return ActionTriggerResult(actionName, TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK, msg)
+    }
+
+    private fun setShipScenario(
+        name: String,
+        cls: String,
+        mfg: String,
+        mm: VehicleMasterMode,
+        op: ActorOperatorMode
+    ) {
+        locomotion = ActorLocomotionState.ACTOR_LOCOMOTION_STATE_SEATED
+        crewRole = ActorCrewRole.ACTOR_CREW_ROLE_PILOT
+        seatName = "Pilot Seat"
+        vehicleType = VehicleType.VEHICLE_TYPE_SPACESHIP
+        vehicleName = name
+        vehicleClassName = cls
+        vehicleManufacturer = mfg
+        masterMode = mm
+        operatorMode = op
+        pendingEvent = GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_ENTER_SEAT
     }
 
     fun nextFrame(): TelemetryStreamResponse {
@@ -156,39 +360,48 @@ class DemoTelemetrySimulator {
         val now = System.currentTimeMillis()
         val t = seq * 0.05 // 20 Hz simulated seconds
 
-        val baseSpeed = when (masterMode) {
-            VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION -> 940f
-            VehicleMasterMode.VEHICLE_MASTER_MODE_STEALTH -> 145f
+        val isSpaceship = vehicleType == VehicleType.VEHICLE_TYPE_SPACESHIP
+        val isEva = locomotion == ActorLocomotionState.ACTOR_LOCOMOTION_STATE_EVA
+        val baseSpeed = when {
+            vehicleType == VehicleType.VEHICLE_TYPE_GROUND -> 22f
+            vehicleType == VehicleType.VEHICLE_TYPE_GRAVLEV -> 48f
+            masterMode == VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION -> 940f
+            masterMode == VehicleMasterMode.VEHICLE_MASTER_MODE_STEALTH -> 145f
+            operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_MINING ||
+                operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_SALVAGE -> 14f
             else -> 210f
         }
-        val speed = (baseSpeed + 55f * sin(t * 0.55).toFloat()).coerceAtLeast(0f)
+        val speed = (baseSpeed + (if (isSpaceship) 55f else 8f) * sin(t * 0.55).toFloat()).coerceAtLeast(0f)
         val heading = (((t * 8.0) % 360.0) + 360.0).toFloat() % 360f
-        val altitude = (4250f + 420f * sin(t * 0.22).toFloat()).coerceAtLeast(120f)
-        val radarAlt = (altitude - 3850f).coerceAtLeast(18f)
-        val vsi = (92f * cos(t * 0.22)).toFloat()
-        val gForce = (1.0f + 2.8f * abs(sin(t * 0.48)).toFloat())
+        val altitude = if (vehicleType == VehicleType.VEHICLE_TYPE_GROUND) 142f else (4250f + 420f * sin(t * 0.22).toFloat()).coerceAtLeast(120f)
+        val radarAlt = when (vehicleType) {
+            VehicleType.VEHICLE_TYPE_GROUND -> 0.5f
+            VehicleType.VEHICLE_TYPE_GRAVLEV -> 2.1f
+            else -> (altitude - 3850f).coerceAtLeast(18f)
+        }
+        val vsi = if (vehicleType == VehicleType.VEHICLE_TYPE_GROUND) 0f else (92f * cos(t * 0.22)).toFloat()
+        val gForce = if (isSpaceship) (1.0f + 2.8f * abs(sin(t * 0.48)).toFloat()) else 1.0f
         if (gForce > peakG) peakG = gForce
 
-        val boostEngaged = sin(t * 0.65) > 0.55
+        val boostEngaged = isSpaceship && sin(t * 0.65) > 0.55
         val boostReserves = (0.62f + 0.34f * cos(t * 0.32).toFloat()).coerceIn(0.08f, 1.0f)
         val boostCritical = boostReserves < 0.16f
 
         val h2Fuel = (0.86f - ((t * 0.0005).toFloat() % 0.35f)).coerceIn(0.05f, 1f)
         val qtFuel = 0.74f
 
-        // Simulate 4-quadrant shields with periodic front/left skirmish hits
-        val hitActive = (seq % 160) in 10..26
-        val missileWarn = (seq % 240) in 60..95
+        val hitActive = isSpaceship && operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_COMBAT && (seq % 160) in 10..26
+        val missileWarn = isSpaceship && (operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_COMBAT || operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_MISSILE) && (seq % 240) in 60..95
         val shieldFront = if (powerShields) (0.78f - if (hitActive) 0.28f else 0.06f * abs(sin(t)).toFloat()).coerceIn(0.15f, 1f) else 0f
         val shieldBack = if (powerShields) 0.96f else 0f
         val shieldLeft = if (powerShields) (0.84f - 0.12f * abs(cos(t * 0.4)).toFloat()).coerceIn(0.2f, 1f) else 0f
         val shieldRight = if (powerShields) 0.92f else 0f
         val shieldOverall = (shieldFront + shieldBack + shieldLeft + shieldRight) / 4f
 
-        // Quantum cycle when in NAV mode
+        // Quantum cycle when in NAV mode on spaceships
         val qtPhase = (t % 30.0)
         val qtBuilder = VehicleQuantumTravel.newBuilder()
-        if (masterMode == VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION) {
+        if (isSpaceship && masterMode == VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION) {
             when {
                 qtPhase < 10.0 -> {
                     qtBuilder.state = QuantumTravelState.QUANTUM_TRAVEL_STATE_ALIGNING
@@ -223,18 +436,19 @@ class DemoTelemetrySimulator {
             .setThr(if (!powerEngines) VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_OFF else if (boostCritical) VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MINOR_FLASHING else VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_NOMINAL)
             .setShld(if (!powerShields) VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_OFF else if (shieldFront < 0.6f) VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MINOR_ON else VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_NOMINAL)
             .setCool(VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_NOMINAL)
-            .setQdrv(if (masterMode == VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION) VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_NOMINAL else VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_OFF)
-            .setRadr(if (now < pendingPingUntilMs) VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MINOR_FLASHING else VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_NOMINAL)
-            .setProx(if (radarAlt < 80f) VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MINOR_FLASHING else VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_NOMINAL)
+            .setQdrv(if (isSpaceship && masterMode == VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION) VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_NOMINAL else VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_OFF)
+            .setRadr(if (!powerSensors) VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_OFF else if (now < pendingPingUntilMs || operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_SCANNING) VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MINOR_FLASHING else VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_NOMINAL)
+            .setProx(if (isSpaceship && radarAlt < 80f) VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MINOR_FLASHING else VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_NOMINAL)
             .setHit(if (hitActive) VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MAJOR_FLASHING else VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_NOMINAL)
             .setMisl(if (missileWarn) VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MAJOR_FLASHING else VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_NOMINAL)
             .build()
 
-        val flightState = VehicleFlightState.newBuilder()
-            .setIsLanded(false)
-            .setGear(if (gearDeployed) VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED else VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED)
-            .setVtol(if (vtolDeployed) VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED else VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED)
-            .build()
+        val flightStateBuilder = VehicleFlightState.newBuilder()
+            .setIsLanded(vehicleType == VehicleType.VEHICLE_TYPE_GROUND)
+        if (isSpaceship) {
+            flightStateBuilder.setGear(if (gearDeployed) VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED else VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED)
+            flightStateBuilder.setVtol(if (vtolDeployed) VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED else VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED)
+        }
 
         val flightSettings = VehicleFlightSettings.newBuilder()
             .setIfcsCoupled(avail(true, coupled))
@@ -246,12 +460,15 @@ class DemoTelemetrySimulator {
             .setIfcsProximityAssist(avail(true, true))
             .setIfcsStability(avail(true, true))
             .setIfcsCore(avail(true, true))
+            .setIfcsWindCompensation(avail(true, true))
+            .setAdvancedHudEnabledNav(true)
+            .setAdvancedHudEnabledScm(true)
+            .setFlightLightAmplification(nvgEnabled)
             .build()
 
-        val instruments = VehicleFlightInstruments.newBuilder()
+        val instrumentsBuilder = VehicleFlightInstruments.newBuilder()
             .setSpeed(speed)
             .setHydrogenFuel(h2Fuel)
-            .setQuantumFuel(qtFuel)
             .setGMeter(Gauge.newBuilder().setCurrent(gForce).setMax(peakG))
             .setBoost(
                 VehicleThrusterBoost.newBuilder()
@@ -263,15 +480,17 @@ class DemoTelemetrySimulator {
             .setAltitude(altitude)
             .setRadarAltitude(radarAlt)
             .setVerticalSpeedIndicator(vsi)
-            .setAtmosphericDensity(0.68f)
+            .setAtmosphericDensity(if (masterMode == VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION) 0.0f else 0.68f)
             .setHeading(heading)
-            .build()
+        if (isSpaceship) {
+            instrumentsBuilder.setQuantumFuel(qtFuel)
+        }
 
-        val vehicleState = VehicleState.newBuilder()
-            .setName("Anvil F7C-M Super Hornet Mk II")
-            .setClassName("ANVL_Hornet_F7CM_Mk2")
-            .setManufacturer("Anvil Aerospace")
-            .setType(VehicleType.VEHICLE_TYPE_SPACESHIP)
+        val vehicleBuilder = VehicleState.newBuilder()
+            .setName(vehicleName)
+            .setClassName(vehicleClassName)
+            .setManufacturer(vehicleManufacturer)
+            .setType(vehicleType)
             .setLightsEnabled(lightsOn)
             .setDoors(
                 VehicleDoorState.newBuilder()
@@ -281,9 +500,9 @@ class DemoTelemetrySimulator {
             .setAnnunciators(annunciators)
             .setFlight(
                 VehicleFlight.newBuilder()
-                    .setState(flightState)
+                    .setState(flightStateBuilder)
                     .setSettings(flightSettings)
-                    .setInstruments(instruments)
+                    .setInstruments(instrumentsBuilder)
             )
             .setPower(
                 VehiclePowerState.newBuilder()
@@ -292,8 +511,8 @@ class DemoTelemetrySimulator {
                     .setWeapons(powerWeapons)
                     .setCoolers(true)
                     .setLifeSupport(true)
-                    .setGravityGenerators(true)
-                    .setSensors(true)
+                    .setGravityGenerators(isSpaceship)
+                    .setSensors(powerSensors)
                     .setShieldGenerators(powerShields)
                     .setShieldEmitters(powerShields)
             )
@@ -306,28 +525,32 @@ class DemoTelemetrySimulator {
                     .addFaces(shieldRight)
             )
             .setHealth(0.94f)
-            .setMasterMode(
+
+        if (masterMode != VehicleMasterMode.VEHICLE_MASTER_MODE_UNSPECIFIED) {
+            vehicleBuilder.setMasterMode(
                 VehicleMasterModeState.newBuilder()
                     .setMode(masterMode)
                     .setSpooled(true)
             )
-            .setQuantumTravel(qtBuilder)
-            .build()
+        }
+        if (isSpaceship) {
+            vehicleBuilder.setQuantumTravel(qtBuilder)
+        }
 
         val weaponsFrame = WeaponsFrame.newBuilder()
             .setSettings(
                 WeaponsSettings.newBuilder()
-                    .setStaggeredFire(false)
+                    .setStaggeredFire(staggeredFire)
                     .setUseLagPips(false)
                     .setUseSinglePips(true)
-                    .setGimbalsLocked(false)
+                    .setGimbalsLocked(gimbalsLocked)
             )
             .setPresetIndex(0)
-            .setPresetName("ALL WEAPONS")
-            .addWeapons(weapon("CF-337 Panther Repeater (L)", powerWeapons, powerWeapons && masterMode == VehicleMasterMode.VEHICLE_MASTER_MODE_SCM, true))
-            .addWeapons(weapon("CF-337 Panther Repeater (R)", powerWeapons, powerWeapons && masterMode == VehicleMasterMode.VEHICLE_MASTER_MODE_SCM, true))
-            .addWeapons(weapon("CF-227 Badger Turret (L)", powerWeapons, powerWeapons && masterMode == VehicleMasterMode.VEHICLE_MASTER_MODE_SCM, true))
-            .addWeapons(weapon("CF-227 Badger Turret (R)", powerWeapons, powerWeapons && masterMode == VehicleMasterMode.VEHICLE_MASTER_MODE_SCM, true))
+            .setPresetName(if (operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_MISSILE) "MISSILE RACK" else "ALL WEAPONS")
+            .addWeapons(weapon("CF-337 Panther Repeater (L)", powerWeapons, powerWeapons && masterMode != VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION, true))
+            .addWeapons(weapon("CF-337 Panther Repeater (R)", powerWeapons, powerWeapons && masterMode != VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION, true))
+            .addWeapons(weapon("CF-227 Badger Turret (L)", powerWeapons, powerWeapons && masterMode != VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION, true))
+            .addWeapons(weapon("CF-227 Badger Turret (R)", powerWeapons, powerWeapons && masterMode != VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION, true))
             .addCountermeasures(
                 Countermeasures.newBuilder()
                     .setType(Countermeasures.CountermeasureType.COUNTERMEASURE_TYPE_DECOY)
@@ -352,52 +575,53 @@ class DemoTelemetrySimulator {
                 )
                 .setObjectivesCompleted(2)
                 .setObjectivesTotal(3)
+                .setEndsAtUnixMs(contractDeadlineMs)
                 .build()
+        }
+
+        val actorStateBuilder = ActorState.newBuilder()
+            .setLocomotion(locomotion)
+            .setCrewRole(crewRole)
+            .setSeatName(seatName)
+            .setUecBalance(2_485_900L)
+            .setLocation(
+                ActorLocation.newBuilder()
+                    .addHierarchy(LocationName.newBuilder().setId("stanton").setDisplayName("Stanton"))
+                    .addHierarchy(LocationName.newBuilder().setId("crusader").setDisplayName("Crusader"))
+                    .addHierarchy(LocationName.newBuilder().setId("yela").setDisplayName(if (isEva) "Yela Belt (EVA)" else "Yela"))
+                    .setJurisdiction(LocationName.newBuilder().setId("crusader_sec").setDisplayName("Crusader Security"))
+                    .setArmisticeZone(false)
+            )
+            .setTrackedContract(contractBuilder)
+            .setCrimeStat(0)
+            .setPlayerName("DEMO_PILOT")
+
+        if (locomotion == ActorLocomotionState.ACTOR_LOCOMOTION_STATE_SEATED &&
+            operatorMode != ActorOperatorMode.ACTOR_OPERATOR_MODE_UNSPECIFIED
+        ) {
+            actorStateBuilder.setOperatorMode(operatorMode)
         }
 
         val actorFrame = ActorFrame.newBuilder()
             .setVitals(
                 ActorVitals.newBuilder()
                     .setHealth(gauge(98f, 100f))
-                    .setOxygen(gauge(99f, 100f))
+                    .setOxygen(gauge(if (isEva) 82f else 99f, 100f))
                     .setHunger(gauge(84f, 100f))
                     .setThirst(gauge(76f, 100f))
                     .setBodyTemperature(gauge(36.9f, 40f))
                     .setHeartRate((72f + gForce * 11f).coerceAtMost(145f))
-                    .setGravity(1.0f)
-                    .setPressure(1.0f)
+                    .setGravity(if (isEva) 0.0f else 1.0f)
+                    .setPressure(if (isEva) 0.0f else 1.0f)
                     .setIntoxicationLevel(0)
             )
             .setEnvironment(
                 ActorEnvironment.newBuilder()
-                    .setExternalTemperature(-42.5f)
-                    .setAmbientRadiationRate(0.02f)
-                    .setBreathableAtmosphere(true)
+                    .setExternalTemperature(if (isEva) -195.4f else -42.5f)
+                    .setAmbientRadiationRate(if (isEva) 0.18f else 0.02f)
+                    .setBreathableAtmosphere(!isEva)
             )
-            .setState(
-                ActorState.newBuilder()
-                    .setLocomotion(locomotion)
-                    .setCrewRole(crewRole)
-                    .setSeatName(seatName)
-                    .setUecBalance(2_485_900L)
-                    .setOperatorMode(
-                        if (masterMode == VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION)
-                            ActorOperatorMode.ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION
-                        else
-                            ActorOperatorMode.ACTOR_OPERATOR_MODE_COMBAT
-                    )
-                    .setLocation(
-                        ActorLocation.newBuilder()
-                            .addHierarchy(LocationName.newBuilder().setId("stanton").setDisplayName("Stanton"))
-                            .addHierarchy(LocationName.newBuilder().setId("crusader").setDisplayName("Crusader"))
-                            .addHierarchy(LocationName.newBuilder().setId("yela").setDisplayName("Yela"))
-                            .setJurisdiction(LocationName.newBuilder().setId("crusader_sec").setDisplayName("Crusader Security"))
-                            .setArmisticeZone(false)
-                    )
-                    .setTrackedContract(contractBuilder)
-                    .setCrimeStat(0)
-                    .setPlayerName("DEMO_PILOT")
-            )
+            .setState(actorStateBuilder)
             .build()
 
         val gameFrame = GameFrame.newBuilder()
@@ -436,15 +660,27 @@ class DemoTelemetrySimulator {
             .setActor(actorFrame)
 
         if (locomotion == ActorLocomotionState.ACTOR_LOCOMOTION_STATE_SEATED) {
-            builder.setVehicle(VehicleFrame.newBuilder().setState(vehicleState))
+            builder.setVehicle(VehicleFrame.newBuilder().setState(vehicleBuilder))
             builder.setWeapons(weaponsFrame)
+            if (operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_TURRET) {
+                builder.setTurret(TurretFrame.newBuilder().setLightAmplification(nvgEnabled))
+            }
         }
 
-        if (seq == 1L && lastEventSeq != seq) {
-            lastEventSeq = seq
+        if (now < pendingGunfireUntilMs) {
+            builder.setForceFeedback(
+                ForceFeedbackFrame.newBuilder()
+                    .setGunfire(0.75f)
+                    .setStickShaker(0f)
+            )
+        }
+
+        val ev = pendingEvent
+        if (ev != null) {
+            pendingEvent = null
             builder.setEvents(
                 EventsFrame.newBuilder()
-                    .addEvents(GameEvent.newBuilder().setType(GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_ENTER_SEAT))
+                    .addEvents(GameEvent.newBuilder().setType(ev))
             )
         }
 

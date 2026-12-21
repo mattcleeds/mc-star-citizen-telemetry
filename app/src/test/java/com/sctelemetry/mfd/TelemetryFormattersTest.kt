@@ -4,6 +4,7 @@ import com.sctelemetry.mfd.ui.TelemetryFormatters
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import sc.game.telemetry.v1.Types.VehicleMasterMode
+import sc.game.telemetry.v1.Types.VehicleType
 
 class TelemetryFormattersTest {
 
@@ -17,20 +18,26 @@ class TelemetryFormattersTest {
     }
 
     @Test
-    fun formatEtaFormatsSecondsAndMinutes() {
+    fun formatEtaAndCountdownWorkCorrectly() {
         assertEquals("42s", TelemetryFormatters.formatEta(42.2f))
         assertEquals("2m 05s", TelemetryFormatters.formatEta(125f))
+        assertEquals("14m 05s", TelemetryFormatters.formatCountdown(845_000L, 0L))
+        assertEquals("EXPIRED", TelemetryFormatters.formatCountdown(1000L, 2000L))
     }
 
     @Test
-    fun formatActionLabelCleansEnginePrefixes() {
+    fun formatActionLabelCleansEngineAndEmotePrefixes() {
         assertEquals("LANDING SYSTEM", TelemetryFormatters.formatActionLabel("v_toggle_landing_system"))
         assertEquals("INVOKE PING", TelemetryFormatters.formatActionLabel("v_invoke_ping"))
+        assertEquals("SALUTE", TelemetryFormatters.formatActionLabel("emote_salute"))
+        assertEquals("VISOR WIPE", TelemetryFormatters.formatActionLabel("visor_wipe"))
     }
 
     @Test
-    fun formatMasterModeReflectsSpooling() {
+    fun formatMasterModeAndVehicleTypeWork() {
         assertEquals("SCM", TelemetryFormatters.formatMasterMode(VehicleMasterMode.VEHICLE_MASTER_MODE_SCM, true))
         assertEquals("NAV [SPOOL]", TelemetryFormatters.formatMasterMode(VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION, false))
+        assertEquals("SHIP", TelemetryFormatters.formatVehicleType(VehicleType.VEHICLE_TYPE_SPACESHIP))
+        assertEquals("GRAVLEV", TelemetryFormatters.formatVehicleType(VehicleType.VEHICLE_TYPE_GRAVLEV))
     }
 }

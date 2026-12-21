@@ -5,10 +5,10 @@
     android:background="@color/mfd_bg"
     android:orientation="vertical">
 
-    <!-- Compact Top Status Header -->
+    <!-- Compact Top Status Header with MFD | CONTROLS Function Toggle -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="42dp"
+        android:layout_height="40dp"
         android:background="@color/mfd_surface"
         android:gravity="center_vertical"
         android:orientation="horizontal"
@@ -22,7 +22,7 @@
             android:fontFamily="monospace"
             android:text="●"
             android:textColor="@color/mfd_text_muted"
-            android:textSize="15sp" />
+            android:textSize="14sp" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -52,7 +52,7 @@
                 android:maxLines="1"
                 android:text="DISCONNECTED — TAP CONNECT OR DEMO"
                 android:textColor="@color/mfd_text_secondary"
-                android:textSize="10sp" />
+                android:textSize="9.5sp" />
         </LinearLayout>
 
         <TextView
@@ -62,30 +62,54 @@
             android:layout_marginEnd="6dp"
             android:background="@drawable/bg_pill_off"
             android:fontFamily="monospace"
-            android:paddingStart="6dp"
-            android:paddingTop="3dp"
-            android:paddingEnd="6dp"
-            android:paddingBottom="3dp"
+            android:paddingStart="7dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="7dp"
+            android:paddingBottom="4dp"
             android:text="OFFLINE"
             android:textColor="@color/mfd_text_muted"
             android:textSize="10sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/btnAutoMode"
+        <!-- Function Toggle: MFD <-> CONTROLS -->
+        <LinearLayout
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="30dp"
             android:layout_marginEnd="6dp"
-            android:background="@drawable/bg_pill_off"
-            android:fontFamily="monospace"
-            android:paddingStart="10dp"
-            android:paddingTop="6dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="6dp"
-            android:text="AUTO: OFF"
-            android:textColor="@color/mfd_text_muted"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:background="@drawable/bg_panel"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="2dp">
+
+            <TextView
+                android:id="@+id/btnFuncMfd"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_pill_on"
+                android:fontFamily="monospace"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/func_mfd"
+                android:textColor="@color/mfd_cyan"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnFuncControls"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_marginStart="2dp"
+                android:background="@drawable/bg_pill_off"
+                android:fontFamily="monospace"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/func_controls"
+                android:textColor="@color/mfd_text_muted"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/btnDemo"
@@ -95,9 +119,9 @@
             android:background="@drawable/bg_action_btn"
             android:fontFamily="monospace"
             android:paddingStart="10dp"
-            android:paddingTop="6dp"
+            android:paddingTop="5dp"
             android:paddingEnd="10dp"
-            android:paddingBottom="6dp"
+            android:paddingBottom="5dp"
             android:text="@string/btn_demo"
             android:textColor="@color/mfd_amber"
             android:textSize="11sp"
@@ -110,9 +134,9 @@
             android:background="@drawable/bg_action_btn"
             android:fontFamily="monospace"
             android:paddingStart="10dp"
-            android:paddingTop="6dp"
+            android:paddingTop="5dp"
             android:paddingEnd="10dp"
-            android:paddingBottom="6dp"
+            android:paddingBottom="5dp"
             android:text="@string/btn_connect"
             android:textColor="@color/mfd_cyan"
             android:textSize="11sp"
@@ -124,56 +148,20 @@
         android:layout_height="1dp"
         android:background="@color/mfd_border" />
 
-    <!-- MFD Page Content Area -->
+    <!-- Full-Screen Function Content Area (No Bottom Tab Bar) -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
 
         <include
-            android:id="@+id/pageOverview"
-            layout="@layout/panel_overview"
+            android:id="@+id/viewMfd"
+            layout="@layout/panel_mfd"
             android:visibility="visible" />
 
         <include
-            android:id="@+id/pageFlight"
-            layout="@layout/panel_flight"
-            android:visibility="gone" />
-
-        <include
-            android:id="@+id/pageCombat"
-            layout="@layout/panel_combat"
-            android:visibility="gone" />
-
-        <include
-            android:id="@+id/pageVitals"
-            layout="@layout/panel_vitals"
-            android:visibility="gone" />
-
-        <include
-            android:id="@+id/pageDeck"
-            layout="@layout/panel_deck"
+            android:id="@+id/viewControls"
+            layout="@layout/panel_controls"
             android:visibility="gone" />
     </FrameLayout>
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/mfd_border" />
-
-    <!-- Bottom MFD Tab Selector -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:background="@color/mfd_surface"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:padding="4dp">
-
-        <TextView android:id="@+id/tabOverview" style="@style/MfdTabButton" android:text="@string/tab_overview" />
-        <TextView android:id="@+id/tabFlight" style="@style/MfdTabButton" android:text="@string/tab_flight" />
-        <TextView android:id="@+id/tabCombat" style="@style/MfdTabButton" android:text="@string/tab_combat" />
-        <TextView android:id="@+id/tabVitals" style="@style/MfdTabButton" android:text="@string/tab_vitals" />
-        <TextView android:id="@+id/tabDeck" style="@style/MfdTabButton" android:text="@string/tab_deck" />
-    </LinearLayout>
 </LinearLayout>

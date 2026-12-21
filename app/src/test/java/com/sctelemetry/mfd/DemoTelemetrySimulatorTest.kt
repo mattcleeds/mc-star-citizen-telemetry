@@ -2,11 +2,15 @@ package com.sctelemetry.mfd
 
 import com.sctelemetry.mfd.data.DemoTelemetrySimulator
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sc.game.telemetry.v1.Api.TriggerGameActionStatus
+import sc.game.telemetry.v1.Types.ActorLocomotionState
+import sc.game.telemetry.v1.Types.ActorOperatorMode
 import sc.game.telemetry.v1.Types.VehicleComponentDeploymentState
 import sc.game.telemetry.v1.Types.VehicleMasterMode
+import sc.game.telemetry.v1.Types.VehicleType
 
 class DemoTelemetrySimulatorTest {
 
@@ -26,20 +30,38 @@ class DemoTelemetrySimulatorTest {
         )
 
         // Toggle landing gear and switch to NAV mode
-        val gearRes = sim.triggerAction("v_toggle_landing_system", null)
-        assertEquals(TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK, gearRes.status)
-        val navRes = sim.triggerAction("v_master_mode_set_nav", null)
-        assertEquals(TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK, navRes.status)
+        assertEquals(TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK, sim.triggerAction("v_toggle_landing_system", null).status)
+        assertEquals(TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK, sim.triggerAction("v_master_mode_set_nav", null).status)
 
         val f2 = sim.nextFrame()
         assertEquals(2L, f2.header.sequence)
-        assertEquals(
-            VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED,
-            f2.vehicle.state.flight.state.gear
-        )
-        assertEquals(
-            VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION,
-            f2.vehicle.state.masterMode.mode
-        )
+        assertEquals(VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED, f2.vehicle.state.flight.state.gear)
+        assertEquals(VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION, f2.vehicle.state.masterMode.mode)
+    }
+
+    @Test
+    fun simulatorSupportsAllSituationalScenariosAndEmotes() {
+        val sim = DemoTelemetrySimulator()
+
+        assertEquals(TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK, sim.triggerAction("demo_mode_mining", null).status)
+        assertEquals(ActorOperatorMode.ACTOR_OPERATOR_MODE_MINING, sim.nextFrame().actor.state.operatorMode)
+
+        assertEquals(TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK, sim.triggerAction("demo_mode_salvage", null).status)
+        assertEquals(ActorOperatorMode.ACTOR_OPERATOR_MODE_SALVAGE, sim.nextFrame().actor.state.operatorMode)
+
+        assertEquals(TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK, sim.triggerAction("demo_mode_ground", null).status)
+        assertEquals(VehicleType.VEHICLE_TYPE_GROUND, sim.nextFrame().vehicle.state.type)
+
+        assertEquals(TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK, sim.triggerAction("demo_mode_eva", null).status)
+        val evaFrame = sim.nextFrame()
+        assertEquals(ActorLocomotionState.ACTOR_LOCOMOTION_STATE_EVA, evaFrame.actor.state.locomotion)
+        assertFalse(evaFrame.hasVehicle())
+        assertFalse(evaFrame.actor.environment.breathableAtmosphere)
+
+        assertEquals(TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK, sim.triggerAction("demo_gunfire_pulse", null).status)
+        assertTrue(sim.nextFrame().forceFeedback.gunfire > 0.5f)
+
+        assertEquals(TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK, sim.triggerAction("visor_wipe", null).status)
+        assertEquals(TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK, sim.triggerAction("emote_salute", null).status)
     }
 }

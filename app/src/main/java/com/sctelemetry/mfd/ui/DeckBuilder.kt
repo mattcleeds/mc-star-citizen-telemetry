@@ -1,7 +1,6 @@
 package com.sctelemetry.mfd.ui
 
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.Gravity
@@ -10,19 +9,124 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.sctelemetry.mfd.R
-import sc.game.telemetry.v1.Api.TriggerableAction
 
 /**
- * Dynamically builds a responsive grid of touch action buttons from ListTriggerableActions.
+ * Dynamically builds the Pinned Quick-Action bar, Demo Scenario switcher,
+ * and categorized 4-column landscape touch action grids for Controls mode.
  */
 object DeckBuilder {
 
-    fun populateDeck(
+    private val DEMO_SCENARIOS = listOf(
+        "SCM" to "demo_mode_scm",
+        "NAV" to "demo_mode_nav",
+        "MISL" to "demo_mode_missile",
+        "SCAN" to "demo_mode_scan",
+        "MINE" to "demo_mode_mining",
+        "SALV" to "demo_mode_salvage",
+        "ROVER" to "demo_mode_ground",
+        "GRAV" to "demo_mode_gravlev",
+        "FOOT" to "demo_mode_on_foot",
+        "EVA" to "demo_mode_eva",
+        "FIRE!" to "demo_gunfire_pulse"
+    )
+
+    fun populatePinnedBar(
         context: Context,
         container: LinearLayout,
-        actions: List<TriggerableAction>,
+        pinned: List<ControlButtonSpec>,
+        onTrigger: (actionName: String, holdMs: Int?) -> Unit
+    ) {
+        container.removeAllViews()
+        val density = context.resources.displayMetrics.density
+        val cyan = ContextCompat.getColor(context, R.color.mfd_cyan)
+        val amber = ContextCompat.getColor(context, R.color.mfd_amber)
+        val textPrimary = ContextCompat.getColor(context, R.color.mfd_text_primary)
+
+        for (spec in pinned) {
+            val btn = TextView(context).apply {
+                text = if (spec.holdable) "${spec.label} [H]" else spec.label
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                setTextColor(
+                    when {
+                        spec.highlighted -> cyan
+                        spec.holdable -> amber
+                        else -> textPrimary
+                    }
+                )
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                background = ContextCompat.getDrawable(
+                    context,
+                    if (spec.highlighted) R.drawable.bg_pill_on else R.drawable.bg_action_btn
+                )
+                minHeight = (40 * density).toInt()
+                setPadding((8 * density).toInt(), (6 * density).toInt(), (8 * density).toInt(), (6 * density).toInt())
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    val m = (3 * density).toInt()
+                    setMargins(m, 0, m, 0)
+                }
+                setOnClickListener { onTrigger(spec.actionName, null) }
+                if (spec.holdable) {
+                    setOnLongClickListener {
+                        onTrigger(spec.actionName, 1500)
+                        true
+                    }
+                }
+            }
+            container.addView(btn)
+        }
+    }
+
+    fun populateDemoScenarioBar(
+        context: Context,
+        container: LinearLayout,
+        onTrigger: (actionName: String, holdMs: Int?) -> Unit
+    ) {
+        container.removeAllViews()
+        val density = context.resources.displayMetrics.density
+        val amber = ContextCompat.getColor(context, R.color.mfd_amber)
+        val red = ContextCompat.getColor(context, R.color.mfd_red)
+
+        val label = TextView(context).apply {
+            text = "DEMO:"
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(amber)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setPadding((4 * density).toInt(), 0, (6 * density).toInt(), 0)
+        }
+        container.addView(label)
+
+        for ((title, actionName) in DEMO_SCENARIOS) {
+            val isFire = actionName == "demo_gunfire_pulse"
+            val btn = TextView(context).apply {
+                text = title
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                setTextColor(if (isFire) red else amber)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                gravity = Gravity.CENTER
+                background = ContextCompat.getDrawable(
+                    context,
+                    if (isFire) R.drawable.bg_pill_alert else R.drawable.bg_pill_warn
+                )
+                setPadding((6 * density).toInt(), (4 * density).toInt(), (6 * density).toInt(), (4 * density).toInt())
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    val m = (2 * density).toInt()
+                    setMargins(m, 0, m, 0)
+                }
+                setOnClickListener { onTrigger(actionName, null) }
+            }
+            container.addView(btn)
+        }
+    }
+
+    fun populateCategorizedGrid(
+        context: Context,
+        container: LinearLayout,
+        sections: List<ControlSection>,
         loading: Boolean,
         error: String?,
+        emptyMessage: String,
         onTrigger: (actionName: String, holdMs: Int?) -> Unit
     ) {
         container.removeAllViews()
@@ -33,40 +137,38 @@ object DeckBuilder {
             return
         }
         if (error != null) {
-            container.addView(statusMessage(context, "Actions unavailable: $error\n\nEnable 'Game Telemetry Actions' in Star Citizen Options."))
-            return
-        }
-        if (actions.isEmpty()) {
             container.addView(
                 statusMessage(
                     context,
-                    "No actions loaded yet.\n\nTap DEMO to try interactive ship controls, or CONNECT to Star Citizen with 'Game Telemetry Actions' enabled."
+                    "Actions unavailable: $error\n\nEnable 'Game Telemetry Actions' in Star Citizen Options."
                 )
             )
             return
         }
+        if (sections.isEmpty()) {
+            container.addView(statusMessage(context, emptyMessage))
+            return
+        }
 
-        val isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val columns = if (isLandscape) 4 else 2
-
-        val grouped = actions.groupBy { it.category.ifBlank { "GENERAL" } }
+        val columns = 4 // App is locked to landscape
         val cyan = ContextCompat.getColor(context, R.color.mfd_cyan)
         val textPrimary = ContextCompat.getColor(context, R.color.mfd_text_primary)
         val amber = ContextCompat.getColor(context, R.color.mfd_amber)
 
-        for ((category, categoryActions) in grouped) {
+        for (section in sections) {
             val header = TextView(context).apply {
-                text = category.uppercase()
+                text = section.title
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
                 setTextColor(cyan)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
                 letterSpacing = 0.12f
-                setPadding(4, (10 * density).toInt(), 4, (4 * density).toInt())
+                setPadding(4, (8 * density).toInt(), 4, (3 * density).toInt())
             }
             container.addView(header)
 
+            val buttons = section.buttons
             var idx = 0
-            while (idx < categoryActions.size) {
+            while (idx < buttons.size) {
                 val row = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     layoutParams = LinearLayout.LayoutParams(
@@ -76,24 +178,23 @@ object DeckBuilder {
                 }
 
                 for (col in 0 until columns) {
-                    if (idx < categoryActions.size) {
-                        val action = categoryActions[idx++]
-                        val label = TelemetryFormatters.formatActionLabel(action.actionName)
-                        val displayText = if (action.holdable) "$label\n[HOLD]" else label
+                    if (idx < buttons.size) {
+                        val spec = buttons[idx++]
+                        val displayText = if (spec.holdable) "${spec.label}\n[HOLD]" else spec.label
 
                         val btn = TextView(context).apply {
                             text = displayText
                             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                            setTextColor(if (action.holdable) amber else textPrimary)
+                            setTextColor(if (spec.holdable) amber else textPrimary)
                             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                             gravity = Gravity.CENTER
                             background = ContextCompat.getDrawable(context, R.drawable.bg_action_btn)
-                            minHeight = (54 * density).toInt()
+                            minHeight = (50 * density).toInt()
                             setPadding(
                                 (6 * density).toInt(),
-                                (8 * density).toInt(),
+                                (7 * density).toInt(),
                                 (6 * density).toInt(),
-                                (8 * density).toInt()
+                                (7 * density).toInt()
                             )
                             layoutParams = LinearLayout.LayoutParams(
                                 0,
@@ -104,11 +205,11 @@ object DeckBuilder {
                                 setMargins(m, m, m, m)
                             }
                             setOnClickListener {
-                                onTrigger(action.actionName, null)
+                                onTrigger(spec.actionName, null)
                             }
-                            if (action.holdable) {
+                            if (spec.holdable) {
                                 setOnLongClickListener {
-                                    onTrigger(action.actionName, 1500)
+                                    onTrigger(spec.actionName, 1500)
                                     true
                                 }
                             }

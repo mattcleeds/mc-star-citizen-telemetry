@@ -2,15 +2,20 @@ package com.sctelemetry.mfd.data
 
 import android.content.Context
 
+enum class AppFunctionMode {
+    MFD,
+    CONTROLS
+}
+
 data class ConnectionConfig(
     val host: String = DEFAULT_HOST,
     val port: Int = DEFAULT_PORT,
     val passphrase: String = "",
     val uiFpsCap: Int = DEFAULT_UI_FPS,
-    val autoModeEnabled: Boolean = false
+    val functionMode: AppFunctionMode = AppFunctionMode.MFD
 ) {
     override fun toString(): String =
-        "ConnectionConfig(host=$host, port=$port, passphrase=***, uiFpsCap=$uiFpsCap, autoModeEnabled=$autoModeEnabled)"
+        "ConnectionConfig(host=$host, port=$port, passphrase=***, uiFpsCap=$uiFpsCap, functionMode=$functionMode)"
 
     companion object {
         const val DEFAULT_HOST = "127.0.0.1"
@@ -23,7 +28,7 @@ data class ConnectionConfig(
         private const val KEY_PORT = "port"
         private const val KEY_PASSPHRASE = "passphrase"
         private const val KEY_UI_FPS = "ui_fps_cap"
-        private const val KEY_AUTO_MODE = "auto_mode_enabled"
+        private const val KEY_FUNCTION_MODE = "function_mode"
 
         fun validatePassphrase(raw: String): Result<String> {
             val trimmed = raw.trim()
@@ -45,12 +50,15 @@ data class ConnectionConfig(
 
         fun load(context: Context): ConnectionConfig {
             val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val rawMode = prefs.getString(KEY_FUNCTION_MODE, AppFunctionMode.MFD.name)
+            val mode = runCatching { AppFunctionMode.valueOf(rawMode ?: AppFunctionMode.MFD.name) }
+                .getOrDefault(AppFunctionMode.MFD)
             return ConnectionConfig(
                 host = prefs.getString(KEY_HOST, DEFAULT_HOST) ?: DEFAULT_HOST,
                 port = prefs.getInt(KEY_PORT, DEFAULT_PORT),
                 passphrase = prefs.getString(KEY_PASSPHRASE, "") ?: "",
                 uiFpsCap = prefs.getInt(KEY_UI_FPS, DEFAULT_UI_FPS),
-                autoModeEnabled = prefs.getBoolean(KEY_AUTO_MODE, false)
+                functionMode = mode
             )
         }
 
@@ -61,7 +69,7 @@ data class ConnectionConfig(
                 .putInt(KEY_PORT, config.port.coerceIn(1024, 65535))
                 .putString(KEY_PASSPHRASE, config.passphrase.trim())
                 .putInt(KEY_UI_FPS, config.uiFpsCap.coerceIn(5, 30))
-                .putBoolean(KEY_AUTO_MODE, config.autoModeEnabled)
+                .putString(KEY_FUNCTION_MODE, config.functionMode.name)
                 .apply()
         }
     }

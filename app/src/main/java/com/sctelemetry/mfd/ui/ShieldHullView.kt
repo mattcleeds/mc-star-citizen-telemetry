@@ -111,7 +111,10 @@ class ShieldHullView @JvmOverloads constructor(
 
         val cx = w * 0.5f
         val cy = h * 0.5f
-        val radius = min(w, h) * 0.36f
+        // Reserve clear margins so Top/Bottom and Left/Right percentage labels never clip
+        val horizMargin = if (hasShields && faceCount >= 3) 38f * density else 12f * density
+        val vertMargin = 22f * density
+        val radius = min(cx - horizMargin, cy - vertMargin).coerceAtLeast(16f * density)
         arcBounds.set(cx - radius, cy - radius, cx + radius, cy + radius)
 
         // Draw shield faces: Face order per proto is Front, Back, Left, Right
@@ -121,14 +124,14 @@ class ShieldHullView @JvmOverloads constructor(
             when (faceCount) {
                 1 -> {
                     drawShieldArc(canvas, -90f, 354f, faces[0])
-                    drawFaceText(canvas, cx, cy - radius - 10f * density, faces[0])
+                    drawFaceText(canvas, cx, cy - radius - 9f * density, faces[0], Paint.Align.CENTER)
                 }
                 2 -> {
                     // Front (top half) and Back (bottom half)
                     drawShieldArc(canvas, -172f, 164f, faces[0])
                     drawShieldArc(canvas, 8f, 164f, faces[1])
-                    drawFaceText(canvas, cx, cy - radius - 10f * density, faces[0])
-                    drawFaceText(canvas, cx, cy + radius + 16f * density, faces[1])
+                    drawFaceText(canvas, cx, cy - radius - 9f * density, faces[0], Paint.Align.CENTER)
+                    drawFaceText(canvas, cx, cy + radius + 16f * density, faces[1], Paint.Align.CENTER)
                 }
                 else -> {
                     // 4 quadrants: 0=Front (top), 1=Back (bottom), 2=Left, 3=Right
@@ -137,10 +140,10 @@ class ShieldHullView @JvmOverloads constructor(
                     drawShieldArc(canvas, 140f, 80f, faces[2])
                     drawShieldArc(canvas, -40f, 80f, faces[3])
 
-                    drawFaceText(canvas, cx, cy - radius - 9f * density, faces[0])
-                    drawFaceText(canvas, cx, cy + radius + 16f * density, faces[1])
-                    drawFaceText(canvas, cx - radius - 22f * density, cy + 4f * density, faces[2])
-                    drawFaceText(canvas, cx + radius + 22f * density, cy + 4f * density, faces[3])
+                    drawFaceText(canvas, cx, cy - radius - 9f * density, faces[0], Paint.Align.CENTER)
+                    drawFaceText(canvas, cx, cy + radius + 16f * density, faces[1], Paint.Align.CENTER)
+                    drawFaceText(canvas, cx - radius - 8f * density, cy + 4f * density, faces[2], Paint.Align.RIGHT)
+                    drawFaceText(canvas, cx + radius + 8f * density, cy + 4f * density, faces[3], Paint.Align.LEFT)
                 }
             }
         }
@@ -183,7 +186,8 @@ class ShieldHullView @JvmOverloads constructor(
         }
     }
 
-    private fun drawFaceText(canvas: Canvas, x: Float, y: Float, ratio: Float) {
+    private fun drawFaceText(canvas: Canvas, x: Float, y: Float, ratio: Float, align: Paint.Align) {
+        labelPaint.textAlign = align
         labelPaint.color = ratioToShieldColor(ratio)
         canvas.drawText("${(ratio * 100f).roundToInt()}%", x, y, labelPaint)
     }

@@ -1,0 +1,890 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="5dp">
+
+    <!-- FIXED SINGLE-LINE TOP PLAYER TELEMETRY STRIP (Symbols + Figures) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="30dp"
+        android:layout_marginBottom="5dp"
+        android:background="@drawable/bg_panel"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp">
+
+        <ImageView android:id="@+id/ivStripHealth" style="@style/MfdStripIcon" android:contentDescription="Health" android:src="@drawable/ic_stat_health" />
+        <TextView android:id="@+id/tvStripHealth" style="@style/MfdStripValue" android:text="---" />
+
+        <ImageView android:id="@+id/ivStripO2" style="@style/MfdStripIcon" android:contentDescription="Oxygen" android:src="@drawable/ic_stat_oxygen" />
+        <TextView android:id="@+id/tvStripO2" style="@style/MfdStripValue" android:text="---" />
+
+        <ImageView android:id="@+id/ivStripHydration" style="@style/MfdStripIcon" android:contentDescription="Hydration" android:src="@drawable/ic_stat_hydration" />
+        <TextView android:id="@+id/tvStripHydration" style="@style/MfdStripValue" android:text="---" />
+
+        <ImageView android:id="@+id/ivStripNutrition" style="@style/MfdStripIcon" android:contentDescription="Nutrition" android:src="@drawable/ic_stat_nutrition" />
+        <TextView android:id="@+id/tvStripNutrition" style="@style/MfdStripValue" android:text="---" />
+
+        <ImageView android:id="@+id/ivStripTemp" style="@style/MfdStripIcon" android:contentDescription="Body Temp" android:src="@drawable/ic_stat_temp" />
+        <TextView android:id="@+id/tvStripTemp" style="@style/MfdStripValue" android:text="---" />
+
+        <ImageView android:id="@+id/ivStripHeart" style="@style/MfdStripIcon" android:contentDescription="Heart Rate" android:src="@drawable/ic_stat_heart" />
+        <TextView android:id="@+id/tvStripHeart" style="@style/MfdStripValue" android:text="---" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="16dp"
+            android:layout_marginEnd="8dp"
+            android:background="@color/mfd_border" />
+
+        <ImageView android:id="@+id/ivStripUec" style="@style/MfdStripIcon" android:contentDescription="aUEC" android:src="@drawable/ic_stat_uec" />
+        <TextView android:id="@+id/tvStripUec" style="@style/MfdStripValue" android:text="---" android:textColor="@color/mfd_amber" />
+
+        <ImageView android:id="@+id/ivStripCrimeStat" style="@style/MfdStripIcon" android:contentDescription="CrimeStat" android:src="@drawable/ic_stat_crimestat" />
+        <TextView android:id="@+id/tvStripCrimeStat" style="@style/MfdStripValue" android:text="CS 0" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <!-- Right-aligned filler telemetry -->
+        <TextView
+            android:id="@+id/tvStripIntox"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_pill_alert"
+            android:fontFamily="monospace"
+            android:paddingStart="5dp"
+            android:paddingTop="1dp"
+            android:paddingEnd="5dp"
+            android:paddingBottom="1dp"
+            android:text="INTOX"
+            android:textColor="@color/mfd_red"
+            android:textSize="9.5sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvStripLaw"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_pill_off"
+            android:fontFamily="monospace"
+            android:paddingStart="5dp"
+            android:paddingTop="1dp"
+            android:paddingEnd="5dp"
+            android:paddingBottom="1dp"
+            android:text="---"
+            android:textColor="@color/mfd_text_muted"
+            android:textSize="9.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvStripGravity"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:fontFamily="monospace"
+            android:text="---G"
+            android:textColor="@color/mfd_text_secondary"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvStripExtra"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="monospace"
+            android:maxLines="1"
+            android:text="---"
+            android:textColor="@color/mfd_text_muted"
+            android:textSize="10sp" />
+    </LinearLayout>
+
+    <!-- TOP HALF: TOP-LEFT 1/4 + TOP-RIGHT 1/4 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginBottom="5dp"
+        android:layout_weight="1.32"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <!-- TOP-LEFT 40%: VITALS (On Foot/EVA/Unknown) OR VEHICLE MFD (Ship/Ground/GravLev) -->
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="5dp"
+            android:layout_weight="4"
+            android:background="@drawable/bg_panel"
+            android:padding="7dp">
+
+            <!-- TOP-LEFT STATE A: ON FOOT / EVA / UNKNOWN VITALS -->
+            <LinearLayout
+                android:id="@+id/tlVitals"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingBottom="4dp">
+
+                    <TextView
+                        style="@style/MfdPanelHeader"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:paddingBottom="0dp"
+                        android:text="BIO-VITALS &amp; SUIT" />
+
+                    <TextView
+                        android:id="@+id/tvVitalsLocoBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_pill_on"
+                        android:fontFamily="monospace"
+                        android:paddingStart="6dp"
+                        android:paddingTop="2dp"
+                        android:paddingEnd="6dp"
+                        android:paddingBottom="2dp"
+                        android:text="ON FOOT"
+                        android:textColor="@color/mfd_cyan"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <com.sctelemetry.mfd.ui.GaugeBarView android:id="@+id/barTlHealth" android:layout_width="match_parent" android:layout_height="28dp" android:layout_marginTop="2dp" />
+                <com.sctelemetry.mfd.ui.GaugeBarView android:id="@+id/barTlOxygen" android:layout_width="match_parent" android:layout_height="28dp" android:layout_marginTop="4dp" />
+                <com.sctelemetry.mfd.ui.GaugeBarView android:id="@+id/barTlHydration" android:layout_width="match_parent" android:layout_height="28dp" android:layout_marginTop="4dp" />
+                <com.sctelemetry.mfd.ui.GaugeBarView android:id="@+id/barTlNutrition" android:layout_width="match_parent" android:layout_height="28dp" android:layout_marginTop="4dp" />
+
+                <View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                    <TextView android:id="@+id/pillTlHeartRate" style="@style/MfdPill" android:text="BPM ---" />
+                    <TextView android:id="@+id/pillTlBodyTemp" style="@style/MfdPill" android:text="BODY ---" />
+                    <TextView android:id="@+id/pillTlIntox" style="@style/MfdPill" android:text="SOBER" />
+                    <TextView android:id="@+id/pillTlPressure" style="@style/MfdPill" android:text="ATM ---" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- TOP-LEFT STATE B: VEHICLE MFD (SHIP / GROUND / GRAVLEV) -->
+            <LinearLayout
+                android:id="@+id/tlVehicleMfd"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:visibility="visible">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingBottom="3dp">
+
+                    <TextView
+                        android:id="@+id/tvTlMfdHeader"
+                        style="@style/MfdPanelHeader"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:paddingBottom="0dp"
+                        android:text="VEHICLE MFD" />
+
+                    <TextView
+                        android:id="@+id/tvTlSeatBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_pill_on"
+                        android:fontFamily="monospace"
+                        android:paddingStart="6dp"
+                        android:paddingTop="1dp"
+                        android:paddingEnd="6dp"
+                        android:paddingBottom="1dp"
+                        android:text="SHIP • PILOT"
+                        android:textColor="@color/mfd_cyan"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <com.sctelemetry.mfd.ui.CompassHeadingView
+                    android:id="@+id/compassMfd"
+                    android:layout_width="match_parent"
+                    android:layout_height="34dp"
+                    android:layout_marginBottom="4dp" />
+
+                <!-- Speed / VSI / Alt / G-Force -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.2" android:orientation="vertical">
+                        <TextView style="@style/MfdMetricLabel" android:text="SPEED" />
+                        <TextView android:id="@+id/tvMfdSpeed" style="@style/MfdMetricValue" android:maxLines="1" android:text="--- m/s" android:textColor="@color/mfd_cyan" android:textSize="17sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="0.95" android:orientation="vertical">
+                        <TextView style="@style/MfdMetricLabel" android:text="VSI" />
+                        <TextView android:id="@+id/tvMfdVsi" style="@style/MfdMetricValue" android:maxLines="1" android:text="---" android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.05" android:orientation="vertical">
+                        <TextView style="@style/MfdMetricLabel" android:text="ALT / RDR" />
+                        <TextView android:id="@+id/tvMfdAlt" style="@style/MfdMetricValue" android:maxLines="1" android:text="---" android:textSize="13sp" />
+                        <TextView android:id="@+id/tvMfdRadarAlt" style="@style/MfdMetricLabel" android:maxLines="1" android:text="RDR ---" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="0.85" android:orientation="vertical">
+                        <TextView style="@style/MfdMetricLabel" android:text="G-FORCE" />
+                        <TextView android:id="@+id/tvMfdGForce" style="@style/MfdMetricValue" android:maxLines="1" android:text="--- G" android:textSize="13sp" />
+                        <TextView android:id="@+id/tvMfdGPeak" style="@style/MfdMetricLabel" android:maxLines="1" android:text="PK ---" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <com.sctelemetry.mfd.ui.GaugeBarView android:id="@+id/barMfdH2" android:layout_width="match_parent" android:layout_height="24dp" android:layout_marginTop="4dp" />
+                <com.sctelemetry.mfd.ui.GaugeBarView android:id="@+id/barMfdQt" android:layout_width="match_parent" android:layout_height="24dp" android:layout_marginTop="2dp" />
+                <com.sctelemetry.mfd.ui.GaugeBarView android:id="@+id/barMfdBoost" android:layout_width="match_parent" android:layout_height="24dp" android:layout_marginTop="2dp" />
+
+                <View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                    <TextView android:id="@+id/pillMfdMode" style="@style/MfdPill" android:text="MODE ---" />
+                    <TextView android:id="@+id/pillMfdGear" style="@style/MfdPill" android:text="GEAR ---" />
+                    <TextView android:id="@+id/pillMfdVtol" style="@style/MfdPill" android:text="VTOL ---" />
+                    <TextView android:id="@+id/pillMfdCoupled" style="@style/MfdPill" android:text="CPLD" />
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                    <TextView android:id="@+id/pillMfdCruise" style="@style/MfdPill" android:text="CRUISE" />
+                    <TextView android:id="@+id/pillMfdSpdLim" style="@style/MfdPill" android:text="SPD LIM" />
+                    <TextView android:id="@+id/pillMfdLights" style="@style/MfdPill" android:text="LIGHTS" />
+                    <TextView android:id="@+id/pillMfdSurfaceDoors" style="@style/MfdPill" android:text="AIR • SHUT" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- TOP-RIGHT 60%: OPERATOR-MODE SPECIFIC DATA OR EXPANDED ON-FOOT STATS -->
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="6"
+            android:background="@drawable/bg_panel"
+            android:padding="7dp">
+
+            <!-- TOP-RIGHT PANEL 1: ON FOOT / EVA EXPANDED PLAYER STATS -->
+            <LinearLayout
+                android:id="@+id/trOnFootExpanded"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView style="@style/MfdPanelHeader" android:text="EXPANDED PLAYER &amp; SUIT TELEMETRY" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_marginBottom="4dp"
+                    android:layout_weight="1"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_pill_off"
+                        android:orientation="vertical"
+                        android:padding="7dp">
+
+                        <TextView style="@style/MfdMetricLabel" android:text="CARDIO &amp; THERMAL" />
+                        <TextView android:id="@+id/tvExpHeartRate" style="@style/MfdMetricValue" android:layout_marginTop="2dp" android:text="--- BPM" android:textColor="@color/mfd_cyan" android:textSize="20sp" />
+                        <TextView android:id="@+id/tvExpBodyTemp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:fontFamily="monospace" android:text="BODY: ---°C" android:textColor="@color/mfd_green" android:textSize="12sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tvExpIntox" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:fontFamily="monospace" android:text="STATUS: SOBER" android:textColor="@color/mfd_text_secondary" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_pill_off"
+                        android:orientation="vertical"
+                        android:padding="7dp">
+
+                        <TextView style="@style/MfdMetricLabel" android:text="SUIT &amp; EXTERNAL ENV" />
+                        <TextView android:id="@+id/tvExpExtTemp" style="@style/MfdMetricValue" android:layout_marginTop="2dp" android:text="---°C" android:textSize="20sp" />
+                        <TextView android:id="@+id/tvExpGravPress" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:fontFamily="monospace" android:text="GRAV ---G • --- ATM" android:textColor="@color/mfd_text_secondary" android:textSize="11sp" />
+                        <TextView android:id="@+id/tvExpRadiation" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:fontFamily="monospace" android:text="RADIATION: ---" android:textColor="@color/mfd_text_secondary" android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_pill_off"
+                        android:orientation="vertical"
+                        android:padding="7dp">
+
+                        <TextView style="@style/MfdMetricLabel" android:text="CITIZEN &amp; BALANCE" />
+                        <TextView android:id="@+id/tvExpHandle" style="@style/MfdMetricValue" android:layout_marginTop="2dp" android:ellipsize="end" android:maxLines="1" android:text="CITIZEN" android:textColor="@color/mfd_cyan" android:textSize="16sp" />
+                        <TextView android:id="@+id/tvExpUec" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:fontFamily="monospace" android:text="--- aUEC" android:textColor="@color/mfd_amber" android:textSize="12sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tvExpCrimeStat" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:fontFamily="monospace" android:text="CRIMESTAT: 0" android:textColor="@color/mfd_text_secondary" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_pill_off"
+                        android:orientation="vertical"
+                        android:padding="7dp">
+
+                        <TextView style="@style/MfdMetricLabel" android:text="AIR &amp; ZONE STATUS" />
+                        <TextView android:id="@+id/tvExpBreathable" style="@style/MfdMetricValue" android:layout_marginTop="2dp" android:text="ATMO OK" android:textColor="@color/mfd_green" android:textSize="16sp" />
+                        <TextView android:id="@+id/tvExpArmistice" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:fontFamily="monospace" android:text="WEAPONS FREE" android:textColor="@color/mfd_amber" android:textSize="11.5sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tvExpJurisdiction" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:ellipsize="end" android:fontFamily="monospace" android:maxLines="1" android:text="UNMONITORED" android:textColor="@color/mfd_text_secondary" android:textSize="10.5sp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- TOP-RIGHT PANEL 2: SCM COMBAT / MISSILE / TURRET / STEALTH -->
+            <LinearLayout
+                android:id="@+id/trCombatScm"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:visibility="visible">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingBottom="2dp">
+
+                    <TextView
+                        android:id="@+id/tvTrCombatHeader"
+                        style="@style/MfdPanelHeader"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:paddingBottom="0dp"
+                        android:text="SCM • SHIELDS &amp; WEAPONS" />
+
+                    <TextView
+                        android:id="@+id/tvTrCountermeasures"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:text="D:-- N:--"
+                        android:textColor="@color/mfd_amber"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <com.sctelemetry.mfd.ui.ShieldHullView
+                        android:id="@+id/shieldHullCombat"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1.05" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="0.95"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvTrShieldSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:text="SHD ---  HULL ---"
+                            android:textColor="@color/mfd_cyan"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvTrWeaponPreset"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="monospace"
+                            android:maxLines="1"
+                            android:text="PRESET: ---"
+                            android:textColor="@color/mfd_text_secondary"
+                            android:textSize="10sp" />
+
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:orientation="horizontal">
+                            <TextView android:id="@+id/pillTrStagger" style="@style/MfdPill" android:text="STAG" />
+                            <TextView android:id="@+id/pillTrGimbal" style="@style/MfdPill" android:text="GMBL" />
+                            <TextView android:id="@+id/pillTrLagPip" style="@style/MfdPill" android:text="LAG" />
+                            <TextView android:id="@+id/pillTrTurretNvg" style="@style/MfdPill" android:text="1-PIP" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tvTrWeaponsList"
+                            android:layout_width="match_parent"
+                            android:layout_height="0dp"
+                            android:layout_marginTop="3dp"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:fontFamily="monospace"
+                            android:lineSpacingExtra="1dp"
+                            android:maxLines="5"
+                            android:text="Weapons telemetry inactive"
+                            android:textColor="@color/mfd_text_primary"
+                            android:textSize="10sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- 10-indicator Annunciators -->
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:orientation="horizontal">
+                    <TextView android:id="@+id/annPwr" style="@style/MfdPill" android:text="PWR" />
+                    <TextView android:id="@+id/annWpn" style="@style/MfdPill" android:text="WPN" />
+                    <TextView android:id="@+id/annThr" style="@style/MfdPill" android:text="THR" />
+                    <TextView android:id="@+id/annShld" style="@style/MfdPill" android:text="SHLD" />
+                    <TextView android:id="@+id/annCool" style="@style/MfdPill" android:text="COOL" />
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                    <TextView android:id="@+id/annQdrv" style="@style/MfdPill" android:text="QDRV" />
+                    <TextView android:id="@+id/annRadr" style="@style/MfdPill" android:text="RADR" />
+                    <TextView android:id="@+id/annProx" style="@style/MfdPill" android:text="PROX" />
+                    <TextView android:id="@+id/annHit" style="@style/MfdPill" android:text="HIT" />
+                    <TextView android:id="@+id/annMisl" style="@style/MfdPill" android:text="MISL" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- TOP-RIGHT PANEL 3: NAV & QUANTUM DRIVE -->
+            <LinearLayout
+                android:id="@+id/trNavQuantum"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingBottom="3dp">
+
+                    <TextView
+                        style="@style/MfdPanelHeader"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:paddingBottom="0dp"
+                        android:text="NAV • QUANTUM DRIVE" />
+
+                    <TextView
+                        android:id="@+id/tvNavQtStateBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_pill_on"
+                        android:fontFamily="monospace"
+                        android:paddingStart="7dp"
+                        android:paddingTop="2dp"
+                        android:paddingEnd="7dp"
+                        android:paddingBottom="2dp"
+                        android:text="READY"
+                        android:textColor="@color/mfd_cyan"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvNavQtDest"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="monospace"
+                    android:maxLines="1"
+                    android:text="DEST: ---"
+                    android:textColor="@color/mfd_text_primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <com.sctelemetry.mfd.ui.GaugeBarView android:id="@+id/barNavSpool" android:layout_width="match_parent" android:layout_height="26dp" android:layout_marginTop="4dp" />
+                <com.sctelemetry.mfd.ui.GaugeBarView android:id="@+id/barNavCalib" android:layout_width="match_parent" android:layout_height="26dp" android:layout_marginTop="3dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:orientation="horizontal">
+
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView style="@style/MfdMetricLabel" android:text="ETA" />
+                        <TextView android:id="@+id/tvNavEta" style="@style/MfdMetricValue" android:text="---" android:textColor="@color/mfd_cyan" android:textSize="17sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.3" android:orientation="vertical">
+                        <TextView style="@style/MfdMetricLabel" android:text="REMAINING DIST" />
+                        <TextView android:id="@+id/tvNavDist" style="@style/MfdMetricValue" android:text="---" android:textSize="17sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="0.9" android:orientation="vertical">
+                        <TextView style="@style/MfdMetricLabel" android:text="QT FUEL" />
+                        <TextView android:id="@+id/tvNavQtFuel" style="@style/MfdMetricValue" android:text="---" android:textColor="@color/mfd_purple" android:textSize="17sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                    <TextView android:id="@+id/pillNavGSafe" style="@style/MfdPill" android:text="G-SAFE" />
+                    <TextView android:id="@+id/pillNavEsp" style="@style/MfdPill" android:text="ESP" />
+                    <TextView android:id="@+id/pillNavGrav" style="@style/MfdPill" android:text="GRAV CMP" />
+                    <TextView android:id="@+id/pillNavProx" style="@style/MfdPill" android:text="PROX AST" />
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                    <TextView android:id="@+id/pillNavWind" style="@style/MfdPill" android:text="WIND CMP" />
+                    <TextView android:id="@+id/pillNavStab" style="@style/MfdPill" android:text="STAB" />
+                    <TextView android:id="@+id/pillNavNvg" style="@style/MfdPill" android:text="NVG" />
+                    <TextView android:id="@+id/pillNavQdrvAnn" style="@style/MfdPill" android:text="QDRV" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- TOP-RIGHT PANEL 4: SCANNING / MINING / SALVAGE / REFUEL -->
+            <LinearLayout
+                android:id="@+id/trUtilityMode"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingBottom="2dp">
+
+                    <TextView
+                        android:id="@+id/tvTrUtilityHeader"
+                        style="@style/MfdPanelHeader"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:paddingBottom="0dp"
+                        android:text="UTILITY OPERATIONS" />
+
+                    <TextView
+                        android:id="@+id/tvTrUtilityBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_pill_warn"
+                        android:fontFamily="monospace"
+                        android:paddingStart="6dp"
+                        android:paddingTop="1dp"
+                        android:paddingEnd="6dp"
+                        android:paddingBottom="1dp"
+                        android:text="MINING"
+                        android:textColor="@color/mfd_amber"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- Compact Shield/Hull + 9-Bus Power Grid -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <com.sctelemetry.mfd.ui.ShieldHullView
+                        android:id="@+id/shieldHullUtility"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="0.9" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1.1"
+                        android:orientation="vertical">
+
+                        <TextView style="@style/MfdMetricLabel" android:text="SHIP POWER BUSES" />
+
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                            <TextView android:id="@+id/uPwrPlant" style="@style/MfdPill" android:text="PWR" />
+                            <TextView android:id="@+id/uPwrEng" style="@style/MfdPill" android:text="ENG" />
+                            <TextView android:id="@+id/uPwrWpn" style="@style/MfdPill" android:text="WPN/UTIL" />
+                        </LinearLayout>
+
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                            <TextView android:id="@+id/uPwrShldGen" style="@style/MfdPill" android:text="SHD GEN" />
+                            <TextView android:id="@+id/uPwrShldEmit" style="@style/MfdPill" android:text="SHD EMT" />
+                            <TextView android:id="@+id/uPwrCool" style="@style/MfdPill" android:text="COOL" />
+                        </LinearLayout>
+
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                            <TextView android:id="@+id/uPwrSens" style="@style/MfdPill" android:text="SENS" />
+                            <TextView android:id="@+id/uPwrLife" style="@style/MfdPill" android:text="LIFE" />
+                            <TextView android:id="@+id/uPwrGrav" style="@style/MfdPill" android:text="GRAV" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Station-keeping / Sensor telemetry pills -->
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:orientation="horizontal">
+                    <TextView android:id="@+id/pillUtilRadr" style="@style/MfdPill" android:text="RADR" />
+                    <TextView android:id="@+id/pillUtilProx" style="@style/MfdPill" android:text="PROX" />
+                    <TextView android:id="@+id/pillUtilGravCmp" style="@style/MfdPill" android:text="GRAV CMP" />
+                    <TextView android:id="@+id/pillUtilNvg" style="@style/MfdPill" android:text="NVG" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvUtilMetrics"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:fontFamily="monospace"
+                    android:text="RDR ALT --- • ATMO ---"
+                    android:textColor="@color/mfd_text_primary"
+                    android:textSize="10.5sp" />
+
+                <TextView
+                    android:id="@+id/tvUtilNote"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:fontFamily="monospace"
+                    android:maxLines="2"
+                    android:text=""
+                    android:textColor="@color/mfd_text_muted"
+                    android:textSize="9.5sp" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- BOTTOM HALF (MERGED BOTTOM-LEFT + BOTTOM-RIGHT = 1 FIXED FULL-WIDTH PANEL) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="0.68"
+        android:background="@drawable/bg_panel"
+        android:baselineAligned="false"
+        android:orientation="horizontal"
+        android:padding="7dp">
+
+        <!-- Column 1: Active Mission / Tracked Contract -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1.35"
+            android:orientation="vertical"
+            android:paddingEnd="8dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/MfdPanelHeader"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:paddingBottom="0dp"
+                    android:text="ACTIVE MISSION" />
+
+                <TextView
+                    android:id="@+id/tvMissionProgress"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:background="@drawable/bg_pill_off"
+                    android:fontFamily="monospace"
+                    android:paddingStart="5dp"
+                    android:paddingTop="1dp"
+                    android:paddingEnd="5dp"
+                    android:paddingBottom="1dp"
+                    android:text="0/0"
+                    android:textColor="@color/mfd_text_muted"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvMissionTimer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_pill_warn"
+                    android:fontFamily="monospace"
+                    android:paddingStart="5dp"
+                    android:paddingTop="1dp"
+                    android:paddingEnd="5dp"
+                    android:paddingBottom="1dp"
+                    android:text=""
+                    android:textColor="@color/mfd_amber"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvMissionTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:text="NO TRACKED CONTRACT"
+                android:textColor="@color/mfd_amber"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvMissionObjective"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="2dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:maxLines="3"
+                android:text="Track a contract in mobiGlas to display live objectives here."
+                android:textColor="@color/mfd_text_primary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/tvMissionGiver"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:text=""
+                android:textColor="@color/mfd_text_secondary"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:background="@color/mfd_border" />
+
+        <!-- Column 2: Location, Jurisdiction & Events -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1.15"
+            android:orientation="vertical"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp">
+
+            <TextView style="@style/MfdPanelHeader" android:text="LOCATION &amp; JURISDICTION" />
+
+            <TextView
+                android:id="@+id/tvBottomLocation"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:maxLines="2"
+                android:text="DEEP SPACE / UNKNOWN"
+                android:textColor="@color/mfd_text_primary"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvBottomJurisdiction"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:text="LAW: UNMONITORED"
+                android:textColor="@color/mfd_text_secondary"
+                android:textSize="10.5sp" />
+
+            <View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/tvBottomEvents"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:text="EVENTS: NONE"
+                android:textColor="@color/mfd_text_muted"
+                android:textSize="9.5sp" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:background="@color/mfd_border" />
+
+        <!-- Column 3: Atmosphere, Breathable, Environment & Session -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1.05"
+            android:orientation="vertical"
+            android:paddingStart="8dp">
+
+            <TextView style="@style/MfdPanelHeader" android:text="ATMO &amp; ENVIRONMENT" />
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <TextView android:id="@+id/pillBottomAtmo" style="@style/MfdPill" android:text="ATMO ---" />
+                <TextView android:id="@+id/pillBottomBreathable" style="@style/MfdPill" android:text="O2 ---" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:orientation="horizontal">
+                <TextView android:id="@+id/pillBottomExtTemp" style="@style/MfdPill" android:text="EXT ---" />
+                <TextView android:id="@+id/pillBottomRad" style="@style/MfdPill" android:text="RAD ---" />
+            </LinearLayout>
+
+            <View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/tvBottomPerf"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:text="SEQ #0"
+                android:textColor="@color/mfd_text_muted"
+                android:textSize="9.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

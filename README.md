@@ -1,31 +1,32 @@
-# SC Telemetry MFD (Android 8.1.0+ / Galaxy Tab A 2016)
+# SC Telemetry MFD (Android 8.1+ / API 27+)
 
-An ultra-lightweight native Android Multi-Function Display (MFD) and Touch Action Deck for **Star Citizen's official Telemetry API** (`sc.game.telemetry.v1`, Alpha 5.0.0+).
+An ultra-lightweight native Android **Situational Multi-Function Display (MFD)** and **Touch Controls Deck** for **Star Citizen's official Telemetry API** (`sc.game.telemetry.v1`, Alpha 5.0.0+).
 
-Built specifically to run smoothly on older tablets such as the **Samsung Galaxy Tab A 2016 (Android 8.1.0 / API 27, 2 GB RAM)** without Compose, Flutter, React Native, or WebView bloat.
+Built with backwards compatibility for older Android 8.1+ tablets and phones (`minSdk = 27`, 2 GB RAM devices included) without Compose, Flutter, React Native, or WebView bloat.
 
 ## Highlights
 
-- **Android 8.1.0+ Native (`minSdk = 27`)**: Classic XML layouts + zero-allocation custom `Canvas` gauges (`ShieldHullView`, `CompassHeadingView`, `GaugeBarView`).
+- **Backwards-Compatible Android 8.1+ Native (`minSdk = 27`), Landscape-Locked (`sensorLandscape`)**: Classic XML layouts + zero-allocation custom `Canvas` gauges (`ShieldHullView`, `CompassHeadingView`, `GaugeBarView`) and crisp vector icons.
 - **Direct gRPC Connection**: Uses pure-Java `grpc-okhttp` + `protobuf-javalite` directly against Star Citizen's built-in gRPC server (`port 2942`) — no PC bridge software required.
-- **5 Cockpit MFD Tabs** (adaptive Landscape 3-column & Portrait layouts, fullscreen immersive, screen kept awake):
-  - **MFD (Overview)**: Compass tape, Speed/Alt/G-Force, H2/QT/Boost gauges, Shields & Hull canvas, 10-indicator flashing Annunciator panel, Quantum summary, Pilot Vitals, Location, Contract & FPS/Ping.
-  - **FLIGHT**: Detailed speed, VSI, ASL & Radar altitude, G-meter, atmospheric density, landing/door state, Quantum Drive spool/calibration/ETA/distance, and full IFCS toggles.
-  - **COMBAT**: Large 1/2/4-face Shield & Hull visualizer, 9-bus Power grid, Weapon preset & per-weapon readiness, Decoy/Noise countermeasures, and full Annunciator matrix.
-  - **VITALS**: Health, O2, Hydration, Nutrition, Heart Rate BPM, Body/External Temp, Gravity, Pressure, Radiation, Breathable atmosphere, Location hierarchy, Jurisdiction/Armistice/CrimeStat, aUEC, Contract tracker, Events, and Game Debug performance stats.
-  - **DECK**: Dynamic touch buttons populated from `ListTriggerableActions` (tap to trigger, long-press `[HOLD]` actions to send `hold_ms`).
-- **Auto Mode Toggle (`AUTO: ON / OFF`)**:
-  - **OFF**: Bottom tab selection stays locked on the page you pick.
-  - **ON**: Automatically adapts on situation changes — **Pilot + NAV** → `FLIGHT`, **Pilot + SCM/Stealth** → `COMBAT`, **Co-Pilot / Bridge / Cockpit Crew seat** → `MFD`, **On Foot / EVA** → `VITALS`. You can still manually tap any tab at any time, and it will stay there until your mode or seat actually changes.
-- **Built-in Demo Mode**: Tap **DEMO** to test every instrument, shield quadrant, annunciator flash, quantum cycle, Auto Mode seat/mode transitions, and touch button before launching Star Citizen.
-- **Tablet-Friendly Frame Coalescing**: Lock-free frame coalescing with configurable UI refresh cap (default **15 FPS**) and per-tab lazy rendering so older CPUs stay cool and stutter-free.
+- **Single Top Function Toggle (`MFD | CONTROLS`) — Zero Bottom Tab Switching**:
+  - **MFD Mode (Fully Situationally Aware)**:
+    - **Fixed Single-Line Top Player Strip**: Vector icons + figures for Health %, O2 %, Hydration %, Nutrition %, Body Temp, Heart Rate BPM, aUEC balance, CrimeStat, plus Law/Armistice, Gravity, and FPS/Ping (or Player Handle).
+    - **Top-Left 1/4**: **Bio-Vitals** when On Foot / EVA / Unknown, or **Core Vehicle MFD** (Compass, Speed, VSI, ASL/Radar Alt, G-Force, H2/QT/Boost gauges, Gear/VTOL/IFCS/Lights/Doors) when seated in a Ship, Ground, or GravLev vehicle.
+    - **Top-Right 1/4**: Adapts to your active **Operator Mode** (SCM Shields & Weapons/Countermeasures/Annunciators, Missile Ops, Turret Ops, NAV Quantum Drive state/destination/Spool %/Calibration %/ETA/Distance, Scanning, Mining, Salvage, Refuel) or shows **Expanded Player & Suit Telemetry** when On Foot / EVA.
+    - **Bottom Full-Width Fixed Panel**: Active Mission / Tracked Contract (title, objective, progress, countdown timer), Location & Jurisdiction/Events, and Atmosphere & Environment (`IN ATMO` / `VACUUM`, `BREATHABLE` / `NO O2`, External Temp, Radiation, Performance).
+  - **CONTROLS Mode (Replacing the Deck Tab)**:
+    - **Top Navigation Bar**: **`MAIN`** (default, situationally aware) | **`EMOTES`** (all character emotes) | **`ALL`** (complete unfiltered `ListTriggerableActions` fallback) + **`REFRESH`**.
+    - **Always-Pinned Utility Bar**: **WIPE VISOR** (`visor_wipe`) is always pinned on every Control screen alongside high-value contextual quick actions (Flashlight/Lights, Helmet, Medpen/Ping, Gear/Doors, mobiGlas).
+    - **On-Foot Team Combat Mode**: Includes a 1-tap **`COMBAT`** toggle pill on foot (and auto-arms when gunfire haptics fire) to display team combat actions and tactical hand-signal emotes.
+- **Interactive Demo Mode**: Tap **DEMO** and use the Demo Scenario Bar in Controls to test Ship SCM, NAV/Quantum, Missile, Scanning, Mining, Salvage, Ground Rover, GravLev, On-Foot, EVA, and Gunfire Team Combat before launching Star Citizen.
+- **Tablet-Friendly Frame Coalescing**: Lock-free frame coalescing with configurable UI refresh cap (default **15 FPS**).
 
 ## Star Citizen Setup
 
 1. Launch Star Citizen and go to **Options > Comms, FOIP, VR & Head Tracking** (bottom of the list):
    - Set **Game Telemetry** = **Yes**
-   - Set **Game Telemetry Actions** = **Yes** *(optional, required for the DECK tab)*
-   - Set **Game Telemetry Debug Info** = **Yes** *(optional, adds FPS/Server FPS/Ping/VRAM)*
+   - Set **Game Telemetry Actions** = **Yes** *(optional, required for CONTROLS mode)*
+   - Set **Game Telemetry Debug Info** = **Yes** *(optional, adds FPS/Server FPS/Ping/Shard)*
    - Click **Game Telemetry Passphrase** to copy your passphrase.
 2. Choose how to connect your tablet:
    - **Option A — Over Wi-Fi (LAN)**:
@@ -34,7 +35,7 @@ Built specifically to run smoothly on older tablets such as the **Samsung Galaxy
      - In the tablet app, tap **CONNECT**, enter your PC's LAN IP (e.g. `192.168.1.50`), port `2942`, and paste the passphrase.
    - **Option B — Over USB Cable (Recommended for security + charging)**:
      - Keep Star Citizen's **Local Services Access** = **Local Only**.
-     - Plug the Galaxy Tab A into your gaming PC with USB Debugging enabled and run:
+     - Plug your Android tablet into your gaming PC with USB Debugging enabled and run:
        ```powershell
        .\scripts\sideload-and-connect.ps1
        ```
@@ -50,7 +51,7 @@ Built specifically to run smoothly on older tablets such as the **Samsung Galaxy
 .\scripts\sideload-and-connect.ps1
 ```
 
-Or copy `app\build\outputs\apk\debug\app-debug.apk` directly to your Galaxy Tab A and tap it in **My Files** (with *Install unknown apps* enabled).
+Or copy `app\build\outputs\apk\debug\app-debug.apk` directly to your Android device and tap it in **My Files** (with *Install unknown apps* enabled).
 
 ## Attribution & License Notes
 
