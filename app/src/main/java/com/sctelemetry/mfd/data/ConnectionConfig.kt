@@ -12,15 +12,19 @@ data class ConnectionConfig(
     val port: Int = DEFAULT_PORT,
     val passphrase: String = "",
     val uiFpsCap: Int = DEFAULT_UI_FPS,
-    val functionMode: AppFunctionMode = AppFunctionMode.MFD
+    val functionMode: AppFunctionMode = AppFunctionMode.MFD,
+    val demoCycleSeconds: Int = DEFAULT_DEMO_CYCLE_SECONDS
 ) {
     override fun toString(): String =
-        "ConnectionConfig(host=$host, port=$port, passphrase=***, uiFpsCap=$uiFpsCap, functionMode=$functionMode)"
+        "ConnectionConfig(host=$host, port=$port, passphrase=***, uiFpsCap=$uiFpsCap, functionMode=$functionMode, demoCycleSeconds=$demoCycleSeconds)"
 
     companion object {
         const val DEFAULT_HOST = "127.0.0.1"
         const val DEFAULT_PORT = 2942
         const val DEFAULT_UI_FPS = 15
+        const val DEFAULT_DEMO_CYCLE_SECONDS = 8
+        const val MIN_DEMO_CYCLE_SECONDS = 2
+        const val MAX_DEMO_CYCLE_SECONDS = 120
         const val MAX_PASSPHRASE_LENGTH = 128
 
         private const val PREFS_NAME = "sc_telemetry_mfd_prefs"
@@ -29,6 +33,7 @@ data class ConnectionConfig(
         private const val KEY_PASSPHRASE = "passphrase"
         private const val KEY_UI_FPS = "ui_fps_cap"
         private const val KEY_FUNCTION_MODE = "function_mode"
+        private const val KEY_DEMO_CYCLE_SECONDS = "demo_cycle_seconds"
 
         fun validatePassphrase(raw: String): Result<String> {
             val trimmed = raw.trim()
@@ -58,7 +63,9 @@ data class ConnectionConfig(
                 port = prefs.getInt(KEY_PORT, DEFAULT_PORT),
                 passphrase = prefs.getString(KEY_PASSPHRASE, "") ?: "",
                 uiFpsCap = prefs.getInt(KEY_UI_FPS, DEFAULT_UI_FPS),
-                functionMode = mode
+                functionMode = mode,
+                demoCycleSeconds = prefs.getInt(KEY_DEMO_CYCLE_SECONDS, DEFAULT_DEMO_CYCLE_SECONDS)
+                    .coerceIn(MIN_DEMO_CYCLE_SECONDS, MAX_DEMO_CYCLE_SECONDS)
             )
         }
 
@@ -70,6 +77,10 @@ data class ConnectionConfig(
                 .putString(KEY_PASSPHRASE, config.passphrase.trim())
                 .putInt(KEY_UI_FPS, config.uiFpsCap.coerceIn(5, 30))
                 .putString(KEY_FUNCTION_MODE, config.functionMode.name)
+                .putInt(
+                    KEY_DEMO_CYCLE_SECONDS,
+                    config.demoCycleSeconds.coerceIn(MIN_DEMO_CYCLE_SECONDS, MAX_DEMO_CYCLE_SECONDS)
+                )
                 .apply()
         }
     }

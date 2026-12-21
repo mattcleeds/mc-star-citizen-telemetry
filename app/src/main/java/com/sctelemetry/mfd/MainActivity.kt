@@ -64,6 +64,8 @@ class MainActivity : AppCompatActivity() {
     private var functionMode = AppFunctionMode.MFD
     private var controlsSubPage = ControlsSubPage.MAIN
     private var onFootCombatActive = false
+    private var cycleModesEnabled = false
+    private var cycleModeIndex = 0
     private var lastActionsState = ActionsState()
     private var lastSituational: SituationalSnapshot = SituationalContextResolver.resolve(null, false)
 
@@ -85,6 +87,21 @@ class MainActivity : AppCompatActivity() {
             renderLatestSnapshot()
             val intervalMs = (1000L / config.uiFpsCap.coerceIn(5, 30)).coerceAtLeast(33L)
             uiHandler.postDelayed(this, intervalMs)
+        }
+    }
+
+    private val cycleModesTick = object : Runnable {
+        override fun run() {
+            if (!cycleModesEnabled || TelemetryRepository.status.value !is ConnectionStatus.DemoMode) {
+                return
+            }
+            cycleModeIndex = (cycleModeIndex + 1) % DEMO_CYCLE_SEQUENCE.size
+            val nextAction = DEMO_CYCLE_SEQUENCE[cycleModeIndex]
+            if (nextAction != "demo_gunfire_pulse") {
+                onFootCombatActive = false
+            }
+            TelemetryRepository.triggerAction(nextAction, null)
+            scheduleNextCycleTick()
         }
     }
 
@@ -112,9 +129,13 @@ class MainActivity : AppCompatActivity() {
             ?.let { runCatching { ControlsSubPage.valueOf(it) }.getOrNull() }
             ?: ControlsSubPage.MAIN
         onFootCombatActive = savedInstanceState?.getBoolean(KEY_ON_FOOT_COMBAT, false) ?: false
+        cycleModesEnabled = savedInstanceState?.getBoolean(KEY_CYCLE_MODES, false) ?: false
+        cycleModeIndex = savedInstanceState?.getInt(KEY_CYCLE_INDEX, 0) ?: 0
 
         setupHeaderButtons()
         setupControlsPanel()
+        setupCompactShieldViews()
+        updateCycleModesButton()
         applyFunctionMode(functionMode, persist = false)
         selectControlsSubPage(controlsSubPage)
         applyImmersiveMode()
@@ -125,6 +146,8 @@ class MainActivity : AppCompatActivity() {
         outState.putString(KEY_FUNCTION_MODE, functionMode.name)
         outState.putString(KEY_CONTROLS_SUBPAGE, controlsSubPage.name)
         outState.putBoolean(KEY_ON_FOOT_COMBAT, onFootCombatActive)
+        outState.putBoolean(KEY_CYCLE_MODES, cycleModesEnabled)
+        outState.putInt(KEY_CYCLE_INDEX, cycleModeIndex)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -137,11 +160,15 @@ class MainActivity : AppCompatActivity() {
         observeRepository()
         uiHandler.removeCallbacks(refreshTick)
         uiHandler.post(refreshTick)
+        if (cycleModesEnabled && TelemetryRepository.status.value is ConnectionStatus.DemoMode) {
+            scheduleNextCycleTick()
+        }
     }
 
     override fun onStop() {
         super.onStop()
         uiHandler.removeCallbacks(refreshTick)
+        uiHandler.removeCallbacks(cycleModesTick)
         statusJobs.forEach { it.cancel() }
         statusJobs.clear()
     }
@@ -161,14 +188,43 @@ class MainActivity : AppCompatActivity() {
     private fun setupHeaderButtons() {
         binding.btnFuncMfd.setOnClickListener { applyFunctionMode(AppFunctionMode.MFD, persist = true) }
         binding.btnFuncControls.setOnClickListener { applyFunctionMode(AppFunctionMode.CONTROLS, persist = true) }
+        binding.btnCycleModes.setOnClickListener {
+            if (TelemetryRepository.status.value !is ConnectionStatus.DemoMode) return@setOnClickListener
+            cycleModesEnabled = !cycleModesEnabled
+            updateCycleModesButton()
+            uiHandler.removeCallbacks(cycleModesTick)
+            if (cycleModesEnabled) {
+                scheduleNextCycleTick()
+            }
+        }
         binding.btnDemo.setOnClickListener {
             if (TelemetryRepository.status.value is ConnectionStatus.DemoMode) {
+                setCycleModesStopped()
                 TelemetryRepository.disconnect()
             } else {
+                cycleModeIndex = 0
                 TelemetryRepository.startDemo()
             }
         }
         binding.btnConnect.setOnClickListener { showConnectionDialog() }
+    }
+
+    private fun scheduleNextCycleTick() {
+        uiHandler.removeCallbacks(cycleModesTick)
+        val intervalMs = config.demoCycleSeconds
+            .coerceIn(ConnectionConfig.MIN_DEMO_CYCLE_SECONDS, ConnectionConfig.MAX_DEMO_CYCLE_SECONDS) * 1000L
+        uiHandler.postDelayed(cycleModesTick, intervalMs)
+    }
+
+    private fun setCycleModesStopped() {
+        cycleModesEnabled = false
+        uiHandler.removeCallbacks(cycleModesTick)
+        updateCycleModesButton()
+    }
+
+    private fun updateCycleModesButton() {
+        binding.btnCycleModes.text = "CYCLE MODES"
+        setPillStyle(binding.btnCycleModes, if (cycleModesEnabled) PillTone.GREEN else PillTone.OFF)
     }
 
     private fun setupControlsPanel() {
@@ -184,6 +240,14 @@ class MainActivity : AppCompatActivity() {
         DeckBuilder.populateDemoScenarioBar(this, ctrl.demoScenarioBar) { actionName, holdMs ->
             TelemetryRepository.triggerAction(actionName, holdMs)
         }
+    }
+
+    private fun setupCompactShieldViews() {
+        val mfd = binding.viewMfd
+        // NAV and Refuel keep compact shield rings without outer numbers;
+        // Scan, Mining, and Salvage match SCM's full-size ShieldHullView with face percentages.
+        mfd.shieldHullNav.setShowFaceLabels(false)
+        mfd.shieldHullRefuel.setShowFaceLabels(false)
     }
 
     private fun applyFunctionMode(mode: AppFunctionMode, persist: Boolean) {
@@ -248,6 +312,12 @@ class MainActivity : AppCompatActivity() {
     private fun renderConnectionStatus(status: ConnectionStatus) {
         val isDemo = status is ConnectionStatus.DemoMode
         binding.viewControls.demoScenarioBar.visibility = if (isDemo) View.VISIBLE else View.GONE
+        binding.btnCycleModes.visibility = if (isDemo) View.VISIBLE else View.GONE
+        if (!isDemo && cycleModesEnabled) {
+            setCycleModesStopped()
+        } else if (isDemo) {
+            updateCycleModesButton()
+        }
 
         when (status) {
             is ConnectionStatus.Disconnected -> {
@@ -625,11 +695,13 @@ class MainActivity : AppCompatActivity() {
         mfd.pillMfdLights.text = if (lights) "LIGHTS ON" else "LIGHTS"
         setPillStyle(mfd.pillMfdLights, if (lights) PillTone.AMBER else PillTone.OFF)
 
-        val landedTxt = if (fState?.isLanded == true) "LND" else "AIR"
+        val inAir = fState != null && !fState.isLanded
+        mfd.pillMfdInAir.text = "IN AIR"
+        setPillStyle(mfd.pillMfdInAir, if (inAir) PillTone.AMBER else PillTone.OFF)
+
         val doorsOpen = vehicle?.takeIf { it.hasDoors() }?.doors?.openState == VehicleDoorState.DoorOpenState.DOOR_OPEN_STATE_OPENED
-        val doorsTxt = if (vehicle?.hasDoors() == true) (if (doorsOpen) "OPEN" else "SHUT") else "---"
-        mfd.pillMfdSurfaceDoors.text = "$landedTxt • $doorsTxt"
-        setPillStyle(mfd.pillMfdSurfaceDoors, if (doorsOpen) PillTone.AMBER else PillTone.OFF)
+        mfd.pillMfdDoorOpen.text = "DOOR OPN"
+        setPillStyle(mfd.pillMfdDoorOpen, if (doorsOpen) PillTone.RED else PillTone.OFF)
     }
 
     private fun renderTopRightQuarter(
@@ -645,21 +717,27 @@ class MainActivity : AppCompatActivity() {
 
         val showOnFoot = mode == TopRightPanelMode.ON_FOOT_EXPANDED
         val showNav = mode == TopRightPanelMode.VEHICLE_NAV_QUANTUM
-        val showUtility = mode == TopRightPanelMode.VEHICLE_SCANNING ||
-            mode == TopRightPanelMode.VEHICLE_MINING ||
-            mode == TopRightPanelMode.VEHICLE_SALVAGE ||
-            mode == TopRightPanelMode.VEHICLE_REFUEL
-        val showCombat = !showOnFoot && !showNav && !showUtility
+        val showScan = mode == TopRightPanelMode.VEHICLE_SCANNING
+        val showMine = mode == TopRightPanelMode.VEHICLE_MINING
+        val showSalv = mode == TopRightPanelMode.VEHICLE_SALVAGE
+        val showRefuel = mode == TopRightPanelMode.VEHICLE_REFUEL
+        val showCombat = !showOnFoot && !showNav && !showScan && !showMine && !showSalv && !showRefuel
 
         mfd.trOnFootExpanded.visibility = if (showOnFoot) View.VISIBLE else View.GONE
         mfd.trCombatScm.visibility = if (showCombat) View.VISIBLE else View.GONE
         mfd.trNavQuantum.visibility = if (showNav) View.VISIBLE else View.GONE
-        mfd.trUtilityMode.visibility = if (showUtility) View.VISIBLE else View.GONE
+        mfd.trScanningMode.visibility = if (showScan) View.VISIBLE else View.GONE
+        mfd.trMiningMode.visibility = if (showMine) View.VISIBLE else View.GONE
+        mfd.trSalvageMode.visibility = if (showSalv) View.VISIBLE else View.GONE
+        mfd.trRefuelMode.visibility = if (showRefuel) View.VISIBLE else View.GONE
 
         when {
             showOnFoot -> renderTopRightOnFoot(actor)
             showNav -> renderTopRightNavQuantum(vehicle, blinkOn)
-            showUtility -> renderTopRightUtility(mode, vehicle, blinkOn)
+            showScan -> renderTopRightScanning(vehicle, blinkOn)
+            showMine -> renderTopRightMining(vehicle, actor)
+            showSalv -> renderTopRightSalvage(vehicle, actor, blinkOn)
+            showRefuel -> renderTopRightRefuel(vehicle)
             else -> renderTopRightCombat(mode, vehicle, weapons, turret, blinkOn)
         }
     }
@@ -767,8 +845,8 @@ class MainActivity : AppCompatActivity() {
             setBoolPill(mfd.pillTrGimbal, ws?.gimbalsLocked == true)
             setBoolPill(mfd.pillTrLagPip, ws?.useLagPips == true)
             if (mode == TopRightPanelMode.VEHICLE_TURRET && turret != null) {
-                mfd.pillTrTurretNvg.text = if (turret.lightAmplification) "NVG ON" else "NVG"
-                setBoolPill(mfd.pillTrTurretNvg, turret.lightAmplification)
+                mfd.pillTrTurretNvg.text = "LAMP"
+                setPillStyle(mfd.pillTrTurretNvg, if (turret.lightAmplification) PillTone.AMBER else PillTone.OFF)
             } else {
                 mfd.pillTrTurretNvg.text = "1-PIP"
                 setBoolPill(mfd.pillTrTurretNvg, ws?.useSinglePips == true)
@@ -808,6 +886,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderTopRightNavQuantum(vehicle: VehicleState?, blinkOn: Boolean) {
         val mfd = binding.viewMfd
+        updateCompactShieldHull(mfd.shieldHullNav, vehicle)
         val qt = vehicle?.takeIf { it.hasQuantumTravel() }?.quantumTravel
         val flight = vehicle?.takeIf { it.hasFlight() }?.flight
         val inst = flight?.takeIf { it.hasInstruments() }?.instruments
@@ -853,85 +932,233 @@ class MainActivity : AppCompatActivity() {
         applyAvailabilityPill(mfd.pillNavStab, "STAB", "STAB", fSet?.takeIf { it.hasIfcsStability() }?.ifcsStability)
 
         val nvg = fSet?.flightLightAmplification == true
-        mfd.pillNavNvg.text = if (nvg) "NVG ON" else "NVG"
-        setBoolPill(mfd.pillNavNvg, nvg)
+        mfd.pillNavNvg.text = "LAMP"
+        setPillStyle(mfd.pillNavNvg, if (nvg) PillTone.AMBER else PillTone.OFF)
 
         applyAnnunciator(mfd.pillNavQdrvAnn, ann?.qdrv, blinkOn)
     }
 
-    private fun renderTopRightUtility(
-        mode: TopRightPanelMode,
-        vehicle: VehicleState?,
-        blinkOn: Boolean
-    ) {
-        val mfd = binding.viewMfd
-        when (mode) {
-            TopRightPanelMode.VEHICLE_SCANNING -> {
-                mfd.tvTrUtilityHeader.text = "SCANNING • SENSORS & RADAR"
-                mfd.tvTrUtilityBadge.text = "SCAN"
-                mfd.tvUtilNote.text = "Sensors active. Long-press PING in Controls to pulse."
-            }
-            TopRightPanelMode.VEHICLE_MINING -> {
-                mfd.tvTrUtilityHeader.text = "MINING • POWER & STATION-KEEPING"
-                mfd.tvTrUtilityBadge.text = "MINING"
-                mfd.tvUtilNote.text = "SC v1 gRPC exposes Mining mode & ship systems (laser/rock metrics pending CIG SDK)."
-            }
-            TopRightPanelMode.VEHICLE_SALVAGE -> {
-                mfd.tvTrUtilityHeader.text = "SALVAGE • POWER & STATION-KEEPING"
-                mfd.tvTrUtilityBadge.text = "SALVAGE"
-                mfd.tvUtilNote.text = "SC v1 gRPC exposes Salvage mode & ship systems (beam/buffer metrics pending CIG SDK)."
-            }
-            else -> {
-                mfd.tvTrUtilityHeader.text = "REFUEL • FUEL & POWER"
-                mfd.tvTrUtilityBadge.text = "REFUEL"
-                mfd.tvUtilNote.text = "Monitor H2/QT gauges & proximity assist while refueling."
-            }
-        }
-
+    private fun updateCompactShieldHull(view: com.sctelemetry.mfd.ui.ShieldHullView, vehicle: VehicleState?) {
         val shields = vehicle?.takeIf { it.hasShields() }?.shields
-        mfd.shieldHullUtility.updateState(
+        view.updateState(
             shieldsPresent = shields != null,
             overallLevel = shields?.level ?: 0f,
             faceValues = shields?.facesList ?: emptyList(),
             hullPresent = vehicle?.hasHealth() == true,
             hullRatio = vehicle?.health ?: 0f
         )
+    }
+
+    private fun renderTopRightScanning(vehicle: VehicleState?, blinkOn: Boolean) {
+        val mfd = binding.viewMfd
+        updateCompactShieldHull(mfd.shieldHullScan, vehicle)
 
         val pwr = vehicle?.takeIf { it.hasPower() }?.power
-        setBoolPill(mfd.uPwrPlant, pwr?.powerplants == true)
-        setBoolPill(mfd.uPwrEng, pwr?.engines == true)
-        setBoolPill(mfd.uPwrWpn, pwr?.weapons == true)
-        setBoolPill(mfd.uPwrShldGen, pwr?.shieldGenerators == true)
-        setBoolPill(mfd.uPwrShldEmit, pwr?.shieldEmitters == true)
-        setBoolPill(mfd.uPwrCool, pwr?.coolers == true)
-        setBoolPill(mfd.uPwrSens, pwr?.sensors == true)
-        setBoolPill(mfd.uPwrLife, pwr?.lifeSupport == true)
-        setBoolPill(mfd.uPwrGrav, pwr?.gravityGenerators == true)
-
         val ann = vehicle?.takeIf { it.hasAnnunciators() }?.annunciators
-        applyAnnunciator(mfd.pillUtilRadr, ann?.radr, blinkOn)
-        applyAnnunciator(mfd.pillUtilProx, ann?.prox, blinkOn)
-
         val flight = vehicle?.takeIf { it.hasFlight() }?.flight
-        val fSet = flight?.takeIf { it.hasSettings() }?.settings
         val inst = flight?.takeIf { it.hasInstruments() }?.instruments
-        applyAvailabilityPill(mfd.pillUtilGravCmp, "GRAV CMP", "GRAV CMP", fSet?.takeIf { it.hasIfcsGravityCompensation() }?.ifcsGravityCompensation)
+        val fSet = flight?.takeIf { it.hasSettings() }?.settings
+
+        val sensorsOn = pwr?.sensors == true
+        val pinging = ann?.radr == VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MINOR_FLASHING ||
+            ann?.radr == VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MAJOR_FLASHING
+        mfd.tvScanRadarStatus.text = when {
+            !sensorsOn -> "OFFLINE"
+            pinging -> "PINGING"
+            else -> "ACTIVE"
+        }
+        mfd.tvScanRadarStatus.setTextColor(
+            when {
+                !sensorsOn -> colorRed
+                pinging -> colorAmber
+                else -> colorCyan
+            }
+        )
+
+        if (inst != null) {
+            mfd.tvScanHeading.text = String.format(Locale.US, "HDG %03d°", inst.heading.roundToInt() % 360)
+            mfd.tvScanRadarAlt.text = TelemetryFormatters.formatDistance(inst.radarAltitude.toDouble())
+            mfd.tvScanAslAlt.text = if (inst.hasAltitude()) "ASL ${TelemetryFormatters.formatDistance(inst.altitude.toDouble())}" else "ASL SPACE"
+            mfd.tvScanAtmo.text = if (inst.atmosphericDensity > 0.001f) {
+                String.format(Locale.US, "%.2f kg/m³", inst.atmosphericDensity)
+            } else "VACUUM"
+            mfd.tvScanSpeed.text = String.format(Locale.US, "SPD %.0f m/s", inst.speed)
+        } else {
+            mfd.tvScanHeading.text = "HDG ---°"
+            mfd.tvScanRadarAlt.text = "---"
+            mfd.tvScanAslAlt.text = "ASL ---"
+            mfd.tvScanAtmo.text = "---"
+            mfd.tvScanSpeed.text = "SPD ---"
+        }
+
+        setBoolPill(mfd.pillScanSensPwr, sensorsOn)
+        applyAnnunciator(mfd.pillScanRadrAnn, ann?.radr, blinkOn)
+        applyAnnunciator(mfd.pillScanProxAnn, ann?.prox, blinkOn)
+        applyAnnunciator(mfd.pillScanHitAnn, ann?.hit, blinkOn)
+        applyAnnunciator(mfd.pillScanMislAnn, ann?.misl, blinkOn)
 
         val nvg = fSet?.flightLightAmplification == true
-        mfd.pillUtilNvg.text = if (nvg) "NVG ON" else "NVG"
-        setBoolPill(mfd.pillUtilNvg, nvg)
+        mfd.pillScanNvg.text = "LAMP"
+        setPillStyle(mfd.pillScanNvg, if (nvg) PillTone.AMBER else PillTone.OFF)
 
-        mfd.tvUtilMetrics.text = if (inst != null) {
-            String.format(
+        val lights = vehicle?.lightsEnabled == true
+        mfd.pillScanLights.text = if (lights) "LIGHTS ON" else "LIGHTS"
+        setPillStyle(mfd.pillScanLights, if (lights) PillTone.AMBER else PillTone.OFF)
+
+        val advLabels = fSet?.advancedHudLabels == true
+        setPillStyle(mfd.pillScanAdvHud, if (advLabels) PillTone.CYAN else PillTone.OFF)
+        applyAvailabilityPill(mfd.pillScanCoupled, "COUPLED", "DECPLD", fSet?.takeIf { it.hasIfcsCoupled() }?.ifcsCoupled)
+    }
+
+    private fun renderTopRightMining(vehicle: VehicleState?, actor: ActorFrame?) {
+        val mfd = binding.viewMfd
+        updateCompactShieldHull(mfd.shieldHullMine, vehicle)
+
+        val flight = vehicle?.takeIf { it.hasFlight() }?.flight
+        val inst = flight?.takeIf { it.hasInstruments() }?.instruments
+        val fState = flight?.takeIf { it.hasState() }?.state
+        val fSet = flight?.takeIf { it.hasSettings() }?.settings
+        val pwr = vehicle?.takeIf { it.hasPower() }?.power
+        val vitals = actor?.takeIf { it.hasVitals() }?.vitals
+
+        if (inst != null) {
+            mfd.tvMineSpeed.text = String.format(Locale.US, "%.1f m/s", inst.speed)
+            mfd.tvMineVsi.text = String.format(Locale.US, "VSI %+.1f m/s", inst.verticalSpeedIndicator)
+            mfd.tvMineRadarAlt.text = TelemetryFormatters.formatDistance(inst.radarAltitude.toDouble())
+            mfd.tvMineBoost.text = if (inst.hasBoost()) {
+                "BOOST ${TelemetryFormatters.formatPercent(inst.boost.reserves)}"
+            } else "BOOST ---"
+        } else {
+            mfd.tvMineSpeed.text = "--- m/s"
+            mfd.tvMineVsi.text = "VSI ---"
+            mfd.tvMineRadarAlt.text = "---"
+            mfd.tvMineBoost.text = "BOOST ---"
+        }
+
+        mfd.tvMineSurface.text = if (fState?.isLanded == true) "LANDED" else "HOVERING"
+        mfd.tvMineGravity.text = if (vitals != null) String.format(Locale.US, "%.2f G", vitals.gravity) else "--- G"
+
+        val vtol = fState?.takeIf { it.hasVtol() }?.vtol
+        mfd.pillMineVtol.text = "VTOL ${TelemetryFormatters.formatDeployment(vtol)}"
+        setPillStyle(
+            mfd.pillMineVtol,
+            if (vtol == VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED) PillTone.CYAN else PillTone.OFF
+        )
+        applyAvailabilityPill(mfd.pillMineGravCmp, "GRAV CMP", "GRAV CMP", fSet?.takeIf { it.hasIfcsGravityCompensation() }?.ifcsGravityCompensation)
+        applyAvailabilityPill(mfd.pillMineCoupled, "COUPLED", "DECPLD", fSet?.takeIf { it.hasIfcsCoupled() }?.ifcsCoupled)
+        applyAvailabilityPill(mfd.pillMineProx, "PROX AST", "PROX AST", fSet?.takeIf { it.hasIfcsProximityAssist() }?.ifcsProximityAssist)
+        applyAvailabilityPill(mfd.pillMineStab, "STAB", "STAB", fSet?.takeIf { it.hasIfcsStability() }?.ifcsStability)
+
+        val lights = vehicle?.lightsEnabled == true
+        mfd.pillMineLights.text = if (lights) "LIGHTS ON" else "LIGHTS"
+        setPillStyle(mfd.pillMineLights, if (lights) PillTone.AMBER else PillTone.OFF)
+
+        setBoolPill(mfd.pillMinePwrPlant, pwr?.powerplants == true)
+        setBoolPill(mfd.pillMinePwrEng, pwr?.engines == true)
+        setBoolPill(mfd.pillMinePwrLaser, pwr?.weapons == true)
+        setBoolPill(mfd.pillMinePwrCool, pwr?.coolers == true)
+        setBoolPill(mfd.pillMinePwrShld, pwr?.shieldGenerators == true)
+        setBoolPill(mfd.pillMinePwrSens, pwr?.sensors == true)
+    }
+
+    private fun renderTopRightSalvage(vehicle: VehicleState?, actor: ActorFrame?, blinkOn: Boolean) {
+        val mfd = binding.viewMfd
+        updateCompactShieldHull(mfd.shieldHullSalv, vehicle)
+
+        val flight = vehicle?.takeIf { it.hasFlight() }?.flight
+        val inst = flight?.takeIf { it.hasInstruments() }?.instruments
+        val fState = flight?.takeIf { it.hasState() }?.state
+        val fSet = flight?.takeIf { it.hasSettings() }?.settings
+        val pwr = vehicle?.takeIf { it.hasPower() }?.power
+        val ann = vehicle?.takeIf { it.hasAnnunciators() }?.annunciators
+        val vitals = actor?.takeIf { it.hasVitals() }?.vitals
+
+        if (inst != null) {
+            mfd.tvSalvSpeed.text = String.format(Locale.US, "%.1f m/s", inst.speed)
+            mfd.tvSalvRadarAlt.text = "RDR ${TelemetryFormatters.formatDistance(inst.radarAltitude.toDouble())}"
+        } else {
+            mfd.tvSalvSpeed.text = "--- m/s"
+            mfd.tvSalvRadarAlt.text = "RDR ---"
+        }
+
+        val doorsOpen = vehicle?.takeIf { it.hasDoors() }?.doors?.openState == VehicleDoorState.DoorOpenState.DOOR_OPEN_STATE_OPENED
+        mfd.tvSalvDoors.text = if (vehicle?.hasDoors() == true) (if (doorsOpen) "BAY OPEN" else "BAY SHUT") else "---"
+        mfd.tvSalvDoors.setTextColor(if (doorsOpen) colorAmber else colorGreen)
+        mfd.tvSalvGravity.text = if (vitals != null) String.format(Locale.US, "GRAV %.2f G", vitals.gravity) else "GRAV ---"
+
+        val lights = vehicle?.lightsEnabled == true
+        val nvg = fSet?.flightLightAmplification == true
+        mfd.tvSalvOptics.text = when {
+            lights && nvg -> "LTS + LAMP"
+            lights -> "LIGHTS ON"
+            nvg -> "LAMP"
+            else -> "LIGHTS OFF"
+        }
+        mfd.tvSalvOptics.setTextColor(if (lights || nvg) colorAmber else colorTextMuted)
+
+        val coupledActive = fSet?.takeIf { it.hasIfcsCoupled() }?.ifcsCoupled?.active
+        mfd.tvSalvFlightMode.text = when (coupledActive) {
+            true -> "COUPLED"
+            false -> "DECOUPLED"
+            else -> "IFCS ---"
+        }
+
+        applyAvailabilityPill(mfd.pillSalvCoupled, "COUPLED", "DECPLD", fSet?.takeIf { it.hasIfcsCoupled() }?.ifcsCoupled)
+        val vtol = fState?.takeIf { it.hasVtol() }?.vtol
+        mfd.pillSalvVtol.text = "VTOL ${TelemetryFormatters.formatDeployment(vtol)}"
+        setPillStyle(
+            mfd.pillSalvVtol,
+            if (vtol == VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED) PillTone.CYAN else PillTone.OFF
+        )
+        applyAnnunciator(mfd.pillSalvProx, ann?.prox, blinkOn)
+        mfd.pillSalvNvg.text = "LAMP"
+        setPillStyle(mfd.pillSalvNvg, if (nvg) PillTone.AMBER else PillTone.OFF)
+        setBoolPill(mfd.pillSalvLife, pwr?.lifeSupport == true)
+        setBoolPill(mfd.pillSalvGravGen, pwr?.gravityGenerators == true)
+
+        setBoolPill(mfd.pillSalvPwrPlant, pwr?.powerplants == true)
+        setBoolPill(mfd.pillSalvPwrEng, pwr?.engines == true)
+        setBoolPill(mfd.pillSalvPwrBeam, pwr?.weapons == true)
+        setBoolPill(mfd.pillSalvPwrCool, pwr?.coolers == true)
+        setBoolPill(mfd.pillSalvPwrShld, pwr?.shieldGenerators == true)
+        setBoolPill(mfd.pillSalvPwrSens, pwr?.sensors == true)
+    }
+
+    private fun renderTopRightRefuel(vehicle: VehicleState?) {
+        val mfd = binding.viewMfd
+        updateCompactShieldHull(mfd.shieldHullRefuel, vehicle)
+
+        val flight = vehicle?.takeIf { it.hasFlight() }?.flight
+        val inst = flight?.takeIf { it.hasInstruments() }?.instruments
+        val fSet = flight?.takeIf { it.hasSettings() }?.settings
+
+        if (inst != null) {
+            mfd.barRefuelH2.setGauge("HYDROGEN FUEL", TelemetryFormatters.formatPercent(inst.hydrogenFuel), inst.hydrogenFuel, colorCyan)
+            if (inst.hasQuantumFuel()) {
+                mfd.barRefuelQt.setGauge("QUANTUM FUEL", TelemetryFormatters.formatPercent(inst.quantumFuel), inst.quantumFuel, colorPurple)
+            } else {
+                mfd.barRefuelQt.setGauge("QUANTUM FUEL", "N/A", 0f, colorTextMuted)
+            }
+            mfd.tvRefuelStatus.text = String.format(
                 Locale.US,
-                "RDR ALT %s  •  SPD %.0f m/s  •  ATMO %.2f kg/m³",
-                TelemetryFormatters.formatDistance(inst.radarAltitude.toDouble()),
+                "SPD %.1f m/s  •  RDR ALT %s",
                 inst.speed,
-                inst.atmosphericDensity
+                TelemetryFormatters.formatDistance(inst.radarAltitude.toDouble())
             )
         } else {
-            "RDR ALT ---  •  ATMO ---"
+            mfd.barRefuelH2.setGauge("HYDROGEN FUEL", "---", 0f, colorTextMuted)
+            mfd.barRefuelQt.setGauge("QUANTUM FUEL", "---", 0f, colorTextMuted)
+            mfd.tvRefuelStatus.text = "SPD --- m/s  •  RDR ALT ---"
         }
+
+        applyAvailabilityPill(mfd.pillRefuelCoupled, "COUPLED", "DECPLD", fSet?.takeIf { it.hasIfcsCoupled() }?.ifcsCoupled)
+        applyAvailabilityPill(mfd.pillRefuelProx, "PROX AST", "PROX AST", fSet?.takeIf { it.hasIfcsProximityAssist() }?.ifcsProximityAssist)
+        val lights = vehicle?.lightsEnabled == true
+        mfd.pillRefuelLights.text = if (lights) "LIGHTS ON" else "LIGHTS"
+        setPillStyle(mfd.pillRefuelLights, if (lights) PillTone.AMBER else PillTone.OFF)
+        val doorsOpen = vehicle?.takeIf { it.hasDoors() }?.doors?.openState == VehicleDoorState.DoorOpenState.DOOR_OPEN_STATE_OPENED
+        mfd.pillRefuelDoors.text = if (doorsOpen) "DOORS OPEN" else "DOORS SHUT"
+        setPillStyle(mfd.pillRefuelDoors, if (doorsOpen) PillTone.AMBER else PillTone.OFF)
     }
 
     private fun renderBottomPanel(
@@ -1110,12 +1337,14 @@ class MainActivity : AppCompatActivity() {
         val etPort = view.findViewById<EditText>(R.id.etPort)
         val etPass = view.findViewById<EditText>(R.id.etPassphrase)
         val etFps = view.findViewById<EditText>(R.id.etFpsCap)
+        val etCycleSec = view.findViewById<EditText>(R.id.etDemoCycleSec)
         val tvErr = view.findViewById<TextView>(R.id.tvDialogError)
 
         etHost.setText(config.host)
         etPort.setText(config.port.toString())
         etPass.setText(config.passphrase)
         etFps.setText(config.uiFpsCap.toString())
+        etCycleSec.setText(config.demoCycleSeconds.toString())
 
         view.findViewById<View>(R.id.btnPresetUsb).setOnClickListener {
             etHost.setText("127.0.0.1")
@@ -1129,46 +1358,74 @@ class MainActivity : AppCompatActivity() {
             etPort.setText("2942")
         }
 
+        val inDemoMode = TelemetryRepository.status.value is ConnectionStatus.DemoMode
         val dialog = AlertDialog.Builder(this)
             .setView(view)
             .setPositiveButton("CONNECT", null)
-            .setNeutralButton("DISCONNECT") { _, _ -> TelemetryRepository.disconnect() }
+            .setNeutralButton(if (inDemoMode) "SAVE SETTINGS" else "DISCONNECT", null)
             .setNegativeButton("CANCEL", null)
             .create()
 
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            fun readValidatedConfig(): ConnectionConfig? {
                 val host = etHost.text.toString().trim()
                 val port = etPort.text.toString().trim().toIntOrNull()
                 val fps = etFps.text.toString().trim().toIntOrNull() ?: ConnectionConfig.DEFAULT_UI_FPS
+                val cycleSec = etCycleSec.text.toString().trim().toIntOrNull()
                 val passRes = ConnectionConfig.validatePassphrase(etPass.text.toString())
 
-                when {
+                return when {
                     host.isEmpty() -> {
                         tvErr.text = "Enter your gaming PC's LAN IP or 127.0.0.1 (for USB adb reverse)."
                         tvErr.visibility = View.VISIBLE
+                        null
                     }
                     port == null || port !in 1024..65535 -> {
                         tvErr.text = "Port must be between 1024 and 65535 (default 2942)."
                         tvErr.visibility = View.VISIBLE
+                        null
+                    }
+                    cycleSec == null || cycleSec !in ConnectionConfig.MIN_DEMO_CYCLE_SECONDS..ConnectionConfig.MAX_DEMO_CYCLE_SECONDS -> {
+                        tvErr.text = "Cycle Modes interval must be between ${ConnectionConfig.MIN_DEMO_CYCLE_SECONDS} and ${ConnectionConfig.MAX_DEMO_CYCLE_SECONDS} seconds."
+                        tvErr.visibility = View.VISIBLE
+                        null
                     }
                     passRes.isFailure -> {
                         tvErr.text = passRes.exceptionOrNull()?.message ?: "Invalid passphrase."
                         tvErr.visibility = View.VISIBLE
+                        null
                     }
-                    else -> {
-                        val updated = ConnectionConfig(
-                            host = host,
-                            port = port,
-                            passphrase = passRes.getOrDefault(""),
-                            uiFpsCap = fps.coerceIn(5, 30),
-                            functionMode = functionMode
-                        )
-                        config = updated
-                        ConnectionConfig.save(this, updated)
-                        TelemetryRepository.connect(updated)
-                        dialog.dismiss()
-                    }
+                    else -> ConnectionConfig(
+                        host = host,
+                        port = port,
+                        passphrase = passRes.getOrDefault(""),
+                        uiFpsCap = fps.coerceIn(5, 30),
+                        functionMode = functionMode,
+                        demoCycleSeconds = cycleSec
+                    )
+                }
+            }
+
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val updated = readValidatedConfig() ?: return@setOnClickListener
+                config = updated
+                ConnectionConfig.save(this, updated)
+                setCycleModesStopped()
+                TelemetryRepository.connect(updated)
+                dialog.dismiss()
+            }
+
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                if (inDemoMode) {
+                    val updated = readValidatedConfig() ?: return@setOnClickListener
+                    config = updated
+                    ConnectionConfig.save(this, updated)
+                    if (cycleModesEnabled) scheduleNextCycleTick()
+                    dialog.dismiss()
+                } else {
+                    setCycleModesStopped()
+                    TelemetryRepository.disconnect()
+                    dialog.dismiss()
                 }
             }
         }
@@ -1241,5 +1498,21 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_FUNCTION_MODE = "function_mode"
         private const val KEY_CONTROLS_SUBPAGE = "controls_subpage"
         private const val KEY_ON_FOOT_COMBAT = "on_foot_combat"
+        private const val KEY_CYCLE_MODES = "cycle_modes"
+        private const val KEY_CYCLE_INDEX = "cycle_index"
+
+        private val DEMO_CYCLE_SEQUENCE = listOf(
+            "demo_mode_scm",
+            "demo_mode_nav",
+            "demo_mode_missile",
+            "demo_mode_scan",
+            "demo_mode_mining",
+            "demo_mode_salvage",
+            "demo_mode_ground",
+            "demo_mode_gravlev",
+            "demo_mode_on_foot",
+            "demo_mode_eva",
+            "demo_gunfire_pulse"
+        )
     }
 }

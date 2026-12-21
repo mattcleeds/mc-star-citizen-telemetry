@@ -58,6 +58,22 @@
         <item name="android:ellipsize">end</item>
     </style>
 
+    <style name="MfdPillTall" parent="MfdPill">
+        <item name="android:layout_margin">2dp</item>
+        <item name="android:minHeight">34dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:textSize">11.5sp</item>
+    </style>
+
+    <style name="MfdBottomPill" parent="MfdPill">
+        <item name="android:layout_margin">2dp</item>
+        <item name="android:minHeight">44dp</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">10dp</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
     <style name="MfdStripIcon">
         <item name="android:layout_width">13dp</item>
         <item name="android:layout_height">13dp</item>

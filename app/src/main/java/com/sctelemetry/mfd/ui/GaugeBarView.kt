@@ -77,11 +77,22 @@ class GaugeBarView @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        val textY = 11.5f * density
+        // Scale label/value typography cleanly when the gauge is given taller MFD height
+        val hDp = h / density
+        val labelSp = when {
+            hDp >= 34f -> 13f
+            hDp >= 29f -> 11.5f
+            else -> 10.5f
+        }
+        val valueSp = labelSp + 0.5f
+        labelPaint.textSize = labelSp * density
+        valuePaint.textSize = valueSp * density
+
+        val textY = (labelSp + 1.5f) * density
         canvas.drawText(label, 0f, textY, labelPaint)
         canvas.drawText(valueText, w, textY, valuePaint)
 
-        val barTop = 16f * density
+        val barTop = textY + 4.5f * density
         val barBottom = (h - 2f * density).coerceAtLeast(barTop + 6f * density)
         barRect.set(0f, barTop, w, barBottom)
         canvas.drawRect(barRect, trackPaint)

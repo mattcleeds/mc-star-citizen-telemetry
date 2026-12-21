@@ -245,27 +245,46 @@ class DemoTelemetrySimulator {
                 mm = VehicleMasterMode.VEHICLE_MASTER_MODE_SCM,
                 op = ActorOperatorMode.ACTOR_OPERATOR_MODE_MISSILE
             )
-            "demo_mode_scan" -> setShipScenario(
-                name = "Anvil Terrapin",
-                cls = "ANVL_Terrapin",
-                mfg = "Anvil Aerospace",
-                mm = VehicleMasterMode.VEHICLE_MASTER_MODE_SCM,
-                op = ActorOperatorMode.ACTOR_OPERATOR_MODE_SCANNING
-            )
-            "demo_mode_mining" -> setShipScenario(
-                name = "MISC Prospector",
-                cls = "MISC_Prospector",
-                mfg = "Musashi Industrial & Starflight Concern",
-                mm = VehicleMasterMode.VEHICLE_MASTER_MODE_SCM,
-                op = ActorOperatorMode.ACTOR_OPERATOR_MODE_MINING
-            )
-            "demo_mode_salvage" -> setShipScenario(
-                name = "Drake Vulture",
-                cls = "DRAK_Vulture",
-                mfg = "Drake Interplanetary",
-                mm = VehicleMasterMode.VEHICLE_MASTER_MODE_SCM,
-                op = ActorOperatorMode.ACTOR_OPERATOR_MODE_SALVAGE
-            )
+            "demo_mode_scan" -> {
+                setShipScenario(
+                    name = "Anvil Terrapin",
+                    cls = "ANVL_Terrapin",
+                    mfg = "Anvil Aerospace",
+                    mm = VehicleMasterMode.VEHICLE_MASTER_MODE_SCM,
+                    op = ActorOperatorMode.ACTOR_OPERATOR_MODE_SCANNING
+                )
+                vtolDeployed = false
+                doorsOpen = false
+                nvgEnabled = true
+                lightsOn = true
+                pendingPingUntilMs = System.currentTimeMillis() + 5_000L
+            }
+            "demo_mode_mining" -> {
+                setShipScenario(
+                    name = "MISC Prospector",
+                    cls = "MISC_Prospector",
+                    mfg = "Musashi Industrial & Starflight Concern",
+                    mm = VehicleMasterMode.VEHICLE_MASTER_MODE_SCM,
+                    op = ActorOperatorMode.ACTOR_OPERATOR_MODE_MINING
+                )
+                vtolDeployed = true
+                doorsOpen = false
+                lightsOn = true
+                coupled = true
+            }
+            "demo_mode_salvage" -> {
+                setShipScenario(
+                    name = "Drake Vulture",
+                    cls = "DRAK_Vulture",
+                    mfg = "Drake Interplanetary",
+                    mm = VehicleMasterMode.VEHICLE_MASTER_MODE_SCM,
+                    op = ActorOperatorMode.ACTOR_OPERATOR_MODE_SALVAGE
+                )
+                vtolDeployed = false
+                doorsOpen = true
+                lightsOn = true
+                coupled = true
+            }
             "demo_mode_ground" -> {
                 locomotion = ActorLocomotionState.ACTOR_LOCOMOTION_STATE_SEATED
                 crewRole = ActorCrewRole.ACTOR_CREW_ROLE_PILOT
@@ -362,24 +381,41 @@ class DemoTelemetrySimulator {
 
         val isSpaceship = vehicleType == VehicleType.VEHICLE_TYPE_SPACESHIP
         val isEva = locomotion == ActorLocomotionState.ACTOR_LOCOMOTION_STATE_EVA
+        val isMining = operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_MINING
+        val isSalvage = operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_SALVAGE
         val baseSpeed = when {
             vehicleType == VehicleType.VEHICLE_TYPE_GROUND -> 22f
             vehicleType == VehicleType.VEHICLE_TYPE_GRAVLEV -> 48f
             masterMode == VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION -> 940f
             masterMode == VehicleMasterMode.VEHICLE_MASTER_MODE_STEALTH -> 145f
-            operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_MINING ||
-                operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_SALVAGE -> 14f
+            isMining -> 5.2f
+            isSalvage -> 3.8f
             else -> 210f
         }
-        val speed = (baseSpeed + (if (isSpaceship) 55f else 8f) * sin(t * 0.55).toFloat()).coerceAtLeast(0f)
+        val speedAmp = when {
+            isMining || isSalvage -> 1.6f
+            isSpaceship -> 55f
+            else -> 8f
+        }
+        val speed = (baseSpeed + speedAmp * sin(t * 0.55).toFloat()).coerceAtLeast(0f)
         val heading = (((t * 8.0) % 360.0) + 360.0).toFloat() % 360f
-        val altitude = if (vehicleType == VehicleType.VEHICLE_TYPE_GROUND) 142f else (4250f + 420f * sin(t * 0.22).toFloat()).coerceAtLeast(120f)
-        val radarAlt = when (vehicleType) {
-            VehicleType.VEHICLE_TYPE_GROUND -> 0.5f
-            VehicleType.VEHICLE_TYPE_GRAVLEV -> 2.1f
+        val altitude = when {
+            vehicleType == VehicleType.VEHICLE_TYPE_GROUND -> 142f
+            isMining -> 680f + 4f * sin(t * 0.3).toFloat()
+            else -> (4250f + 420f * sin(t * 0.22).toFloat()).coerceAtLeast(120f)
+        }
+        val radarAlt = when {
+            vehicleType == VehicleType.VEHICLE_TYPE_GROUND -> 0.5f
+            vehicleType == VehicleType.VEHICLE_TYPE_GRAVLEV -> 2.1f
+            isMining -> (22f + 2.5f * sin(t * 0.4).toFloat()).coerceAtLeast(8f)
+            isSalvage -> (34f + 3.0f * cos(t * 0.35).toFloat()).coerceAtLeast(10f)
             else -> (altitude - 3850f).coerceAtLeast(18f)
         }
-        val vsi = if (vehicleType == VehicleType.VEHICLE_TYPE_GROUND) 0f else (92f * cos(t * 0.22)).toFloat()
+        val vsi = when {
+            vehicleType == VehicleType.VEHICLE_TYPE_GROUND -> 0f
+            isMining || isSalvage -> (0.8f * cos(t * 0.4)).toFloat()
+            else -> (92f * cos(t * 0.22)).toFloat()
+        }
         val gForce = if (isSpaceship) (1.0f + 2.8f * abs(sin(t * 0.48)).toFloat()) else 1.0f
         if (gForce > peakG) peakG = gForce
 
@@ -611,7 +647,11 @@ class DemoTelemetrySimulator {
                     .setThirst(gauge(76f, 100f))
                     .setBodyTemperature(gauge(36.9f, 40f))
                     .setHeartRate((72f + gForce * 11f).coerceAtMost(145f))
-                    .setGravity(if (isEva) 0.0f else 1.0f)
+                    .setGravity(when {
+                        isEva || isSalvage -> 0.0f
+                        isMining -> 0.35f
+                        else -> 1.0f
+                    })
                     .setPressure(if (isEva) 0.0f else 1.0f)
                     .setIntoxicationLevel(0)
             )
