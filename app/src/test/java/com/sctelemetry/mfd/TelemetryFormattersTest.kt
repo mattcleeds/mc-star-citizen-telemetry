@@ -40,4 +40,21 @@ class TelemetryFormattersTest {
         assertEquals("SHIP", TelemetryFormatters.formatVehicleType(VehicleType.VEHICLE_TYPE_SPACESHIP))
         assertEquals("GRAVLEV", TelemetryFormatters.formatVehicleType(VehicleType.VEHICLE_TYPE_GRAVLEV))
     }
+
+    @Test
+    fun formatEventIncludesSeatTypeWhenPresent() {
+        assertEquals(
+            "SEATED (PILOT SEAT)",
+            TelemetryFormatters.formatEvent(
+                sc.game.telemetry.v1.Types.GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_ENTER_SEAT,
+                "PILOT SEAT"
+            )
+        )
+        assertEquals(
+            "LEFT SEAT",
+            TelemetryFormatters.formatEvent(
+                sc.game.telemetry.v1.Types.GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT
+            )
+        )
+    }
 }

@@ -18,7 +18,8 @@ sealed class ConnectionStatus {
 
 data class EventLogEntry(
     val timestampMs: Long,
-    val type: GameEvent.GameEventType
+    val type: GameEvent.GameEventType,
+    val detail: String = ""
 )
 
 data class ActionTriggerResult(

@@ -1,10 +1,15 @@
 package com.sctelemetry.mfd
 
 import android.graphics.PorterDuff
+import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.View
 import android.view.WindowManager
 import android.widget.EditText
@@ -72,6 +77,7 @@ class MainActivity : AppCompatActivity() {
     // Dirty-tracking so Controls grid/pinned bar only rebuilds when state actually changes
     private var lastBuiltControlsKey: Triple<ControlsSubPage, ControlsSituation, ActionsState>? = null
     private var lastBuiltPinnedKey: Pair<ControlsSituation, ActionsState>? = null
+    private var lastRenderedEvents: List<com.sctelemetry.mfd.data.EventLogEntry>? = null
 
     private var colorCyan = 0
     private var colorGreen = 0
@@ -695,13 +701,9 @@ class MainActivity : AppCompatActivity() {
         mfd.pillMfdLights.text = if (lights) "LIGHTS ON" else "LIGHTS"
         setPillStyle(mfd.pillMfdLights, if (lights) PillTone.AMBER else PillTone.OFF)
 
-        val inAir = fState != null && !fState.isLanded
-        mfd.pillMfdInAir.text = "IN AIR"
-        setPillStyle(mfd.pillMfdInAir, if (inAir) PillTone.AMBER else PillTone.OFF)
-
-        val doorsOpen = vehicle?.takeIf { it.hasDoors() }?.doors?.openState == VehicleDoorState.DoorOpenState.DOOR_OPEN_STATE_OPENED
-        mfd.pillMfdDoorOpen.text = "DOOR OPN"
-        setPillStyle(mfd.pillMfdDoorOpen, if (doorsOpen) PillTone.RED else PillTone.OFF)
+        val lampOn = fSet?.flightLightAmplification == true
+        mfd.pillMfdLamp.text = "LAMP"
+        setPillStyle(mfd.pillMfdLamp, if (lampOn) PillTone.AMBER else PillTone.OFF)
     }
 
     private fun renderTopRightQuarter(
@@ -877,11 +879,22 @@ class MainActivity : AppCompatActivity() {
         applyAnnunciator(mfd.annThr, ann?.thr, blinkOn)
         applyAnnunciator(mfd.annShld, ann?.shld, blinkOn)
         applyAnnunciator(mfd.annCool, ann?.cool, blinkOn)
-        applyAnnunciator(mfd.annQdrv, ann?.qdrv, blinkOn)
         applyAnnunciator(mfd.annRadr, ann?.radr, blinkOn)
         applyAnnunciator(mfd.annProx, ann?.prox, blinkOn)
         applyAnnunciator(mfd.annHit, ann?.hit, blinkOn)
         applyAnnunciator(mfd.annMisl, ann?.misl, blinkOn)
+        applyInAirAndDoorPills(mfd.annScmInAir, mfd.annScmDoorOpen, vehicle)
+    }
+
+    private fun applyInAirAndDoorPills(inAirView: TextView, doorOpenView: TextView, vehicle: VehicleState?) {
+        val fState = vehicle?.takeIf { it.hasFlight() }?.flight?.takeIf { it.hasState() }?.state
+        val inAir = fState != null && !fState.isLanded
+        inAirView.text = "IN AIR"
+        setPillStyle(inAirView, if (inAir) PillTone.AMBER else PillTone.OFF)
+
+        val doorsOpen = vehicle?.takeIf { it.hasDoors() }?.doors?.openState == VehicleDoorState.DoorOpenState.DOOR_OPEN_STATE_OPENED
+        doorOpenView.text = "DOOR OPEN"
+        setPillStyle(doorOpenView, if (doorsOpen) PillTone.RED else PillTone.OFF)
     }
 
     private fun renderTopRightNavQuantum(vehicle: VehicleState?, blinkOn: Boolean) {
@@ -931,11 +944,9 @@ class MainActivity : AppCompatActivity() {
         applyAvailabilityPill(mfd.pillNavWind, "WIND CMP", "WIND CMP", fSet?.takeIf { it.hasIfcsWindCompensation() }?.ifcsWindCompensation)
         applyAvailabilityPill(mfd.pillNavStab, "STAB", "STAB", fSet?.takeIf { it.hasIfcsStability() }?.ifcsStability)
 
-        val nvg = fSet?.flightLightAmplification == true
-        mfd.pillNavNvg.text = "LAMP"
-        setPillStyle(mfd.pillNavNvg, if (nvg) PillTone.AMBER else PillTone.OFF)
-
-        applyAnnunciator(mfd.pillNavQdrvAnn, ann?.qdrv, blinkOn)
+        mfd.pillNavQtAnn.text = "QT"
+        applyAnnunciator(mfd.pillNavQtAnn, ann?.qdrv, blinkOn)
+        applyInAirAndDoorPills(mfd.pillNavInAir, mfd.pillNavDoorOpen, vehicle)
     }
 
     private fun updateCompactShieldHull(view: com.sctelemetry.mfd.ui.ShieldHullView, vehicle: VehicleState?) {
@@ -997,17 +1008,10 @@ class MainActivity : AppCompatActivity() {
         applyAnnunciator(mfd.pillScanHitAnn, ann?.hit, blinkOn)
         applyAnnunciator(mfd.pillScanMislAnn, ann?.misl, blinkOn)
 
-        val nvg = fSet?.flightLightAmplification == true
-        mfd.pillScanNvg.text = "LAMP"
-        setPillStyle(mfd.pillScanNvg, if (nvg) PillTone.AMBER else PillTone.OFF)
-
-        val lights = vehicle?.lightsEnabled == true
-        mfd.pillScanLights.text = if (lights) "LIGHTS ON" else "LIGHTS"
-        setPillStyle(mfd.pillScanLights, if (lights) PillTone.AMBER else PillTone.OFF)
-
         val advLabels = fSet?.advancedHudLabels == true
         setPillStyle(mfd.pillScanAdvHud, if (advLabels) PillTone.CYAN else PillTone.OFF)
         applyAvailabilityPill(mfd.pillScanCoupled, "COUPLED", "DECPLD", fSet?.takeIf { it.hasIfcsCoupled() }?.ifcsCoupled)
+        applyInAirAndDoorPills(mfd.pillScanInAir, mfd.pillScanDoorOpen, vehicle)
     }
 
     private fun renderTopRightMining(vehicle: VehicleState?, actor: ActorFrame?) {
@@ -1049,16 +1053,13 @@ class MainActivity : AppCompatActivity() {
         applyAvailabilityPill(mfd.pillMineProx, "PROX AST", "PROX AST", fSet?.takeIf { it.hasIfcsProximityAssist() }?.ifcsProximityAssist)
         applyAvailabilityPill(mfd.pillMineStab, "STAB", "STAB", fSet?.takeIf { it.hasIfcsStability() }?.ifcsStability)
 
-        val lights = vehicle?.lightsEnabled == true
-        mfd.pillMineLights.text = if (lights) "LIGHTS ON" else "LIGHTS"
-        setPillStyle(mfd.pillMineLights, if (lights) PillTone.AMBER else PillTone.OFF)
-
         setBoolPill(mfd.pillMinePwrPlant, pwr?.powerplants == true)
         setBoolPill(mfd.pillMinePwrEng, pwr?.engines == true)
         setBoolPill(mfd.pillMinePwrLaser, pwr?.weapons == true)
         setBoolPill(mfd.pillMinePwrCool, pwr?.coolers == true)
         setBoolPill(mfd.pillMinePwrShld, pwr?.shieldGenerators == true)
         setBoolPill(mfd.pillMinePwrSens, pwr?.sensors == true)
+        applyInAirAndDoorPills(mfd.pillMineInAir, mfd.pillMineDoorOpen, vehicle)
     }
 
     private fun renderTopRightSalvage(vehicle: VehicleState?, actor: ActorFrame?, blinkOn: Boolean) {
@@ -1111,8 +1112,6 @@ class MainActivity : AppCompatActivity() {
             if (vtol == VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED) PillTone.CYAN else PillTone.OFF
         )
         applyAnnunciator(mfd.pillSalvProx, ann?.prox, blinkOn)
-        mfd.pillSalvNvg.text = "LAMP"
-        setPillStyle(mfd.pillSalvNvg, if (nvg) PillTone.AMBER else PillTone.OFF)
         setBoolPill(mfd.pillSalvLife, pwr?.lifeSupport == true)
         setBoolPill(mfd.pillSalvGravGen, pwr?.gravityGenerators == true)
 
@@ -1122,6 +1121,7 @@ class MainActivity : AppCompatActivity() {
         setBoolPill(mfd.pillSalvPwrCool, pwr?.coolers == true)
         setBoolPill(mfd.pillSalvPwrShld, pwr?.shieldGenerators == true)
         setBoolPill(mfd.pillSalvPwrSens, pwr?.sensors == true)
+        applyInAirAndDoorPills(mfd.pillSalvInAir, mfd.pillSalvDoorOpen, vehicle)
     }
 
     private fun renderTopRightRefuel(vehicle: VehicleState?) {
@@ -1153,12 +1153,7 @@ class MainActivity : AppCompatActivity() {
 
         applyAvailabilityPill(mfd.pillRefuelCoupled, "COUPLED", "DECPLD", fSet?.takeIf { it.hasIfcsCoupled() }?.ifcsCoupled)
         applyAvailabilityPill(mfd.pillRefuelProx, "PROX AST", "PROX AST", fSet?.takeIf { it.hasIfcsProximityAssist() }?.ifcsProximityAssist)
-        val lights = vehicle?.lightsEnabled == true
-        mfd.pillRefuelLights.text = if (lights) "LIGHTS ON" else "LIGHTS"
-        setPillStyle(mfd.pillRefuelLights, if (lights) PillTone.AMBER else PillTone.OFF)
-        val doorsOpen = vehicle?.takeIf { it.hasDoors() }?.doors?.openState == VehicleDoorState.DoorOpenState.DOOR_OPEN_STATE_OPENED
-        mfd.pillRefuelDoors.text = if (doorsOpen) "DOORS OPEN" else "DOORS SHUT"
-        setPillStyle(mfd.pillRefuelDoors, if (doorsOpen) PillTone.AMBER else PillTone.OFF)
+        applyInAirAndDoorPills(mfd.pillRefuelInAir, mfd.pillRefuelDoorOpen, vehicle)
     }
 
     private fun renderBottomPanel(
@@ -1180,7 +1175,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 "No active objective text"
             }
-            mfd.tvMissionGiver.text = if (contract.giverName.isNotBlank()) "GIVER: ${contract.giverName}" else ""
+            mfd.tvMissionGiver.text = contract.giverName
 
             if (contract.hasEndsAtUnixMs()) {
                 val nowMs = snapshot.frame?.takeIf { it.hasHeader() }?.header?.gameTimeUnixMs
@@ -1212,12 +1207,24 @@ class MainActivity : AppCompatActivity() {
             mfd.tvBottomJurisdiction.text = "LAW: UNMONITORED"
         }
 
-        mfd.tvBottomEvents.text = if (snapshot.recentEvents.isNotEmpty()) {
-            "EVT: " + snapshot.recentEvents.takeLast(3).joinToString(" • ") {
-                TelemetryFormatters.formatEvent(it.type)
+        if (snapshot.recentEvents != lastRenderedEvents) {
+            lastRenderedEvents = snapshot.recentEvents
+            if (snapshot.recentEvents.isNotEmpty()) {
+                val recent = snapshot.recentEvents.takeLast(6).asReversed()
+                val sb = SpannableStringBuilder()
+                recent.forEachIndexed { idx, ev ->
+                    if (idx > 0) sb.append('\n')
+                    val start = sb.length
+                    sb.append(TelemetryFormatters.formatEvent(ev.type, ev.detail))
+                    if (idx == 0) {
+                        sb.setSpan(StyleSpan(Typeface.BOLD), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        sb.setSpan(ForegroundColorSpan(colorTextPrimary), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+                mfd.tvBottomEvents.text = sb
+            } else {
+                mfd.tvBottomEvents.text = ""
             }
-        } else {
-            "EVT: NONE"
         }
 
         // Col 3: In Atmo, Breathable, External Environment & Performance

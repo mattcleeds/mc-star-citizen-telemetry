@@ -268,11 +268,10 @@
                 </LinearLayout>
 
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-                    <TextView android:id="@+id/pillMfdCruise" style="@style/MfdPillTall" android:text="CRUISE" android:textSize="10.5sp" />
-                    <TextView android:id="@+id/pillMfdSpdLim" style="@style/MfdPillTall" android:text="SPD LIM" android:textSize="10.5sp" />
-                    <TextView android:id="@+id/pillMfdLights" style="@style/MfdPillTall" android:text="LIGHTS" android:textSize="10.5sp" />
-                    <TextView android:id="@+id/pillMfdInAir" style="@style/MfdPillTall" android:text="IN AIR" android:textSize="10.5sp" />
-                    <TextView android:id="@+id/pillMfdDoorOpen" style="@style/MfdPillTall" android:text="DOOR OPN" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillMfdCruise" style="@style/MfdPillTall" android:text="CRUISE" />
+                    <TextView android:id="@+id/pillMfdSpdLim" style="@style/MfdPillTall" android:text="SPD LIM" />
+                    <TextView android:id="@+id/pillMfdLights" style="@style/MfdPillTall" android:text="LIGHTS" />
+                    <TextView android:id="@+id/pillMfdLamp" style="@style/MfdPillTall" android:text="LAMP" />
                 </LinearLayout>
             </LinearLayout>
         </FrameLayout>
@@ -476,7 +475,7 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- 10-indicator Annunciators (matching tall height across all MFD modes) -->
+                <!-- Annunciators (matching tall height across all MFD modes) -->
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal">
                     <TextView android:id="@+id/annPwr" style="@style/MfdPillTall" android:text="PWR" />
                     <TextView android:id="@+id/annWpn" style="@style/MfdPillTall" android:text="WPN" />
@@ -486,11 +485,12 @@
                 </LinearLayout>
 
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-                    <TextView android:id="@+id/annQdrv" style="@style/MfdPillTall" android:text="QDRV" />
                     <TextView android:id="@+id/annRadr" style="@style/MfdPillTall" android:text="RADR" />
                     <TextView android:id="@+id/annProx" style="@style/MfdPillTall" android:text="PROX" />
                     <TextView android:id="@+id/annHit" style="@style/MfdPillTall" android:text="HIT" />
                     <TextView android:id="@+id/annMisl" style="@style/MfdPillTall" android:text="MISL" />
+                    <TextView android:id="@+id/annScmInAir" style="@style/MfdPillTall" android:text="IN AIR" />
+                    <TextView android:id="@+id/annScmDoorOpen" style="@style/MfdPillTall" android:text="DOOR OPEN" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -602,8 +602,9 @@
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
                     <TextView android:id="@+id/pillNavWind" style="@style/MfdPillTall" android:text="WIND CMP" />
                     <TextView android:id="@+id/pillNavStab" style="@style/MfdPillTall" android:text="STAB" />
-                    <TextView android:id="@+id/pillNavNvg" style="@style/MfdPillTall" android:text="LAMP" />
-                    <TextView android:id="@+id/pillNavQdrvAnn" style="@style/MfdPillTall" android:text="QDRV" />
+                    <TextView android:id="@+id/pillNavQtAnn" style="@style/MfdPillTall" android:text="QT" />
+                    <TextView android:id="@+id/pillNavInAir" style="@style/MfdPillTall" android:text="IN AIR" />
+                    <TextView android:id="@+id/pillNavDoorOpen" style="@style/MfdPillTall" android:text="DOOR OPEN" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -703,10 +704,10 @@
                 </LinearLayout>
 
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-                    <TextView android:id="@+id/pillScanNvg" style="@style/MfdPillTall" android:text="LAMP" />
-                    <TextView android:id="@+id/pillScanLights" style="@style/MfdPillTall" android:text="LIGHTS" />
                     <TextView android:id="@+id/pillScanAdvHud" style="@style/MfdPillTall" android:text="ADV HUD" />
                     <TextView android:id="@+id/pillScanCoupled" style="@style/MfdPillTall" android:text="COUPLED" />
+                    <TextView android:id="@+id/pillScanInAir" style="@style/MfdPillTall" android:text="IN AIR" />
+                    <TextView android:id="@+id/pillScanDoorOpen" style="@style/MfdPillTall" android:text="DOOR OPEN" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -798,22 +799,23 @@
 
                 <!-- Hover Assists -->
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal">
-                    <TextView android:id="@+id/pillMineVtol" style="@style/MfdPillTall" android:text="VTOL" />
-                    <TextView android:id="@+id/pillMineGravCmp" style="@style/MfdPillTall" android:text="GRAV CMP" />
-                    <TextView android:id="@+id/pillMineCoupled" style="@style/MfdPillTall" android:text="COUPLED" />
-                    <TextView android:id="@+id/pillMineProx" style="@style/MfdPillTall" android:text="PROX AST" />
-                    <TextView android:id="@+id/pillMineStab" style="@style/MfdPillTall" android:text="STAB" />
-                    <TextView android:id="@+id/pillMineLights" style="@style/MfdPillTall" android:text="LIGHTS" />
+                    <TextView android:id="@+id/pillMineVtol" style="@style/MfdPillTall" android:text="VTOL" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillMineGravCmp" style="@style/MfdPillTall" android:text="GRAV CMP" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillMineCoupled" style="@style/MfdPillTall" android:text="COUPLED" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillMineProx" style="@style/MfdPillTall" android:text="PROX AST" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillMineStab" style="@style/MfdPillTall" android:text="STAB" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillMinePwrSens" style="@style/MfdPillTall" android:text="SENS" android:textSize="10.5sp" />
                 </LinearLayout>
 
-                <!-- Mining Power Buses -->
+                <!-- Mining Power Buses & Flight/Door Alerts -->
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-                    <TextView android:id="@+id/pillMinePwrPlant" style="@style/MfdPillTall" android:text="PWR" />
-                    <TextView android:id="@+id/pillMinePwrEng" style="@style/MfdPillTall" android:text="ENG" />
-                    <TextView android:id="@+id/pillMinePwrLaser" style="@style/MfdPillTall" android:text="LASER/WPN" />
-                    <TextView android:id="@+id/pillMinePwrCool" style="@style/MfdPillTall" android:text="COOL" />
-                    <TextView android:id="@+id/pillMinePwrShld" style="@style/MfdPillTall" android:text="SHLD" />
-                    <TextView android:id="@+id/pillMinePwrSens" style="@style/MfdPillTall" android:text="SENS" />
+                    <TextView android:id="@+id/pillMinePwrPlant" style="@style/MfdPillTall" android:text="PWR" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillMinePwrEng" style="@style/MfdPillTall" android:text="ENG" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillMinePwrLaser" style="@style/MfdPillTall" android:text="LASER/WPN" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillMinePwrCool" style="@style/MfdPillTall" android:text="COOL" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillMinePwrShld" style="@style/MfdPillTall" android:text="SHLD" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillMineInAir" style="@style/MfdPillTall" android:text="IN AIR" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillMineDoorOpen" style="@style/MfdPillTall" android:text="DOOR OPEN" android:textSize="10.5sp" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -905,22 +907,23 @@
 
                 <!-- Salvage Systems & EVA Support -->
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal">
-                    <TextView android:id="@+id/pillSalvCoupled" style="@style/MfdPillTall" android:text="COUPLED" />
-                    <TextView android:id="@+id/pillSalvVtol" style="@style/MfdPillTall" android:text="VTOL" />
-                    <TextView android:id="@+id/pillSalvProx" style="@style/MfdPillTall" android:text="PROX" />
-                    <TextView android:id="@+id/pillSalvNvg" style="@style/MfdPillTall" android:text="LAMP" />
-                    <TextView android:id="@+id/pillSalvLife" style="@style/MfdPillTall" android:text="LIFE SUP" />
-                    <TextView android:id="@+id/pillSalvGravGen" style="@style/MfdPillTall" android:text="GRAV GEN" />
+                    <TextView android:id="@+id/pillSalvCoupled" style="@style/MfdPillTall" android:text="COUPLED" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillSalvVtol" style="@style/MfdPillTall" android:text="VTOL" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillSalvProx" style="@style/MfdPillTall" android:text="PROX" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillSalvLife" style="@style/MfdPillTall" android:text="LIFE SUP" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillSalvGravGen" style="@style/MfdPillTall" android:text="GRAV GEN" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillSalvPwrSens" style="@style/MfdPillTall" android:text="SENS" android:textSize="10.5sp" />
                 </LinearLayout>
 
-                <!-- Salvage Power Buses -->
+                <!-- Salvage Power Buses & Flight/Door Alerts -->
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-                    <TextView android:id="@+id/pillSalvPwrPlant" style="@style/MfdPillTall" android:text="PWR" />
-                    <TextView android:id="@+id/pillSalvPwrEng" style="@style/MfdPillTall" android:text="ENG" />
-                    <TextView android:id="@+id/pillSalvPwrBeam" style="@style/MfdPillTall" android:text="BEAM/WPN" />
-                    <TextView android:id="@+id/pillSalvPwrCool" style="@style/MfdPillTall" android:text="COOL" />
-                    <TextView android:id="@+id/pillSalvPwrShld" style="@style/MfdPillTall" android:text="SHLD" />
-                    <TextView android:id="@+id/pillSalvPwrSens" style="@style/MfdPillTall" android:text="SENS" />
+                    <TextView android:id="@+id/pillSalvPwrPlant" style="@style/MfdPillTall" android:text="PWR" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillSalvPwrEng" style="@style/MfdPillTall" android:text="ENG" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillSalvPwrBeam" style="@style/MfdPillTall" android:text="BEAM/WPN" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillSalvPwrCool" style="@style/MfdPillTall" android:text="COOL" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillSalvPwrShld" style="@style/MfdPillTall" android:text="SHLD" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillSalvInAir" style="@style/MfdPillTall" android:text="IN AIR" android:textSize="10.5sp" />
+                    <TextView android:id="@+id/pillSalvDoorOpen" style="@style/MfdPillTall" android:text="DOOR OPEN" android:textSize="10.5sp" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -998,11 +1001,11 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal">
                     <TextView android:id="@+id/pillRefuelCoupled" style="@style/MfdPillTall" android:text="COUPLED" />
                     <TextView android:id="@+id/pillRefuelProx" style="@style/MfdPillTall" android:text="PROX AST" />
-                    <TextView android:id="@+id/pillRefuelLights" style="@style/MfdPillTall" android:text="LIGHTS" />
-                    <TextView android:id="@+id/pillRefuelDoors" style="@style/MfdPillTall" android:text="DOORS" />
+                    <TextView android:id="@+id/pillRefuelInAir" style="@style/MfdPillTall" android:text="IN AIR" />
+                    <TextView android:id="@+id/pillRefuelDoorOpen" style="@style/MfdPillTall" android:text="DOOR OPEN" />
                 </LinearLayout>
             </LinearLayout>
         </FrameLayout>
@@ -1153,19 +1156,20 @@
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
-            <View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
-
             <TextView
                 android:id="@+id/tvBottomEvents"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="0dp"
+                android:layout_marginTop="6dp"
+                android:layout_weight="1"
                 android:ellipsize="end"
                 android:fontFamily="monospace"
-                android:maxLines="1"
-                android:text="EVENTS: NONE"
+                android:gravity="bottom"
+                android:lineSpacingExtra="1dp"
+                android:maxLines="6"
+                android:text=""
                 android:textColor="@color/mfd_text_secondary"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                android:textSize="11sp" />
         </LinearLayout>
 
         <View

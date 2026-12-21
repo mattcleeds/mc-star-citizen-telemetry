@@ -219,13 +219,33 @@ object TelemetryRepository {
             cachedContractRevision = -1
         }
 
+        val seatDetail = resolveSeatDetail(frame)
         if (frame.hasEvents() && frame.events.eventsCount > 0) {
             synchronized(eventLog) {
                 for (ev in frame.events.eventsList) {
                     if (eventLog.size >= 12) eventLog.removeFirst()
-                    eventLog.addLast(EventLogEntry(now, ev.type))
+                    val detail = if (ev.type == sc.game.telemetry.v1.Types.GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_ENTER_SEAT) {
+                        seatDetail
+                    } else {
+                        ""
+                    }
+                    eventLog.addLast(EventLogEntry(now, ev.type, detail))
                 }
                 cachedEventsList = eventLog.toList()
+            }
+        } else if (seatDetail.isNotEmpty()) {
+            // Backfill seat type if Star Citizen populated seatName/crewRole a frame after ENTER_SEAT fired
+            synchronized(eventLog) {
+                val last = eventLog.lastOrNull()
+                if (last != null &&
+                    last.type == sc.game.telemetry.v1.Types.GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_ENTER_SEAT &&
+                    last.detail.isEmpty() &&
+                    (now - last.timestampMs) <= 2_000L
+                ) {
+                    eventLog.removeLast()
+                    eventLog.addLast(last.copy(detail = seatDetail))
+                    cachedEventsList = eventLog.toList()
+                }
             }
         }
 
@@ -239,5 +259,30 @@ object TelemetryRepository {
                 lastFrameArrivalMs = now
             )
         )
+    }
+
+    private fun resolveSeatDetail(frame: TelemetryStreamResponse): String {
+        val aState = if (frame.hasActor() && frame.actor.hasState()) frame.actor.state else null
+        if (aState != null) {
+            val cleanSeat = aState.seatName.trim()
+            if (cleanSeat.isNotEmpty()) return cleanSeat.uppercase(java.util.Locale.US)
+            val role = when (aState.crewRole) {
+                sc.game.telemetry.v1.Types.ActorCrewRole.ACTOR_CREW_ROLE_PILOT -> "PILOT"
+                sc.game.telemetry.v1.Types.ActorCrewRole.ACTOR_CREW_ROLE_GUNNER -> "GUNNER"
+                sc.game.telemetry.v1.Types.ActorCrewRole.ACTOR_CREW_ROLE_CREW -> "CREW"
+                else -> ""
+            }
+            if (role.isNotEmpty()) return role
+        }
+        if (frame.hasVehicle() && frame.vehicle.hasState()) {
+            return when (frame.vehicle.state.type) {
+                sc.game.telemetry.v1.Types.VehicleType.VEHICLE_TYPE_SPACESHIP -> "SHIP"
+                sc.game.telemetry.v1.Types.VehicleType.VEHICLE_TYPE_GROUND -> "GROUND"
+                sc.game.telemetry.v1.Types.VehicleType.VEHICLE_TYPE_GRAVLEV -> "GRAVLEV"
+                sc.game.telemetry.v1.Types.VehicleType.VEHICLE_TYPE_BOAT -> "BOAT"
+                else -> ""
+            }
+        }
+        return ""
     }
 }

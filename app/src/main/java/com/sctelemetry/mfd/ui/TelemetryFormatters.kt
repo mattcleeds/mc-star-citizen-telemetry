@@ -132,14 +132,17 @@ object TelemetryFormatters {
         else -> "---"
     }
 
-    fun formatEvent(type: GameEvent.GameEventType): String = when (type) {
-        GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_SPAWN -> "SPAWN"
-        GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_DEAD -> "DEAD"
-        GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_ENTER_SEAT -> "SEATED"
-        GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT -> "LEFT SEAT"
-        GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_RESPAWN -> "RESPAWN"
-        GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_DOWNED -> "DOWNED"
-        else -> "EVENT"
+    fun formatEvent(type: GameEvent.GameEventType, detail: String = ""): String {
+        val base = when (type) {
+            GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_SPAWN -> "SPAWN"
+            GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_DEAD -> "DEAD"
+            GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_ENTER_SEAT -> "SEATED"
+            GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT -> "LEFT SEAT"
+            GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_RESPAWN -> "RESPAWN"
+            GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_DOWNED -> "DOWNED"
+            else -> "EVENT"
+        }
+        return if (detail.isNotBlank()) "$base ($detail)" else base
     }
 
     fun formatActionLabel(actionName: String): String {

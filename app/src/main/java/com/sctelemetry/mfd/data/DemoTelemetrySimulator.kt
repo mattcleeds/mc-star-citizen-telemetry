@@ -630,7 +630,7 @@ class DemoTelemetrySimulator {
             )
             .setTrackedContract(contractBuilder)
             .setCrimeStat(0)
-            .setPlayerName("DEMO_PILOT")
+            .setPlayerName("PLAYER")
 
         if (locomotion == ActorLocomotionState.ACTOR_LOCOMOTION_STATE_SEATED &&
             operatorMode != ActorOperatorMode.ACTOR_OPERATOR_MODE_UNSPECIFIED
