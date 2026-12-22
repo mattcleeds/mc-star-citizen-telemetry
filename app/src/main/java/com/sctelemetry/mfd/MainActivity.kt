@@ -145,6 +145,14 @@ class MainActivity : AppCompatActivity() {
         applyFunctionMode(functionMode, persist = false)
         selectControlsSubPage(controlsSubPage)
         applyImmersiveMode()
+
+        // Attempt to connect with the last known connection on fresh app launch
+        if (savedInstanceState == null && !autoConnectAttempted) {
+            autoConnectAttempted = true
+            if (config.canAutoConnect() && TelemetryRepository.status.value is ConnectionStatus.Disconnected) {
+                TelemetryRepository.connect(config)
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -822,7 +830,10 @@ class MainActivity : AppCompatActivity() {
             overallLevel = shields?.level ?: 0f,
             faceValues = shields?.facesList ?: emptyList(),
             hullPresent = vehicle?.hasHealth() == true,
-            hullRatio = vehicle?.health ?: 0f
+            hullRatio = vehicle?.health ?: 0f,
+            vehicleName = vehicle?.name.orEmpty(),
+            vehicleClassName = vehicle?.className.orEmpty(),
+            vehicleType = vehicle?.type ?: sc.game.telemetry.v1.Types.VehicleType.VEHICLE_TYPE_UNSPECIFIED
         )
 
         val shTxt = if (shields != null) TelemetryFormatters.formatPercent(shields.level) else "N/A"
@@ -956,7 +967,10 @@ class MainActivity : AppCompatActivity() {
             overallLevel = shields?.level ?: 0f,
             faceValues = shields?.facesList ?: emptyList(),
             hullPresent = vehicle?.hasHealth() == true,
-            hullRatio = vehicle?.health ?: 0f
+            hullRatio = vehicle?.health ?: 0f,
+            vehicleName = vehicle?.name.orEmpty(),
+            vehicleClassName = vehicle?.className.orEmpty(),
+            vehicleType = vehicle?.type ?: sc.game.telemetry.v1.Types.VehicleType.VEHICLE_TYPE_UNSPECIFIED
         )
     }
 
@@ -1374,7 +1388,7 @@ class MainActivity : AppCompatActivity() {
             .create()
 
         dialog.setOnShowListener {
-            fun readValidatedConfig(): ConnectionConfig? {
+            fun readValidatedConfig(markConnected: Boolean): ConnectionConfig? {
                 val host = etHost.text.toString().trim()
                 val port = etPort.text.toString().trim().toIntOrNull()
                 val fps = etFps.text.toString().trim().toIntOrNull() ?: ConnectionConfig.DEFAULT_UI_FPS
@@ -1408,13 +1422,14 @@ class MainActivity : AppCompatActivity() {
                         passphrase = passRes.getOrDefault(""),
                         uiFpsCap = fps.coerceIn(5, 30),
                         functionMode = functionMode,
-                        demoCycleSeconds = cycleSec
+                        demoCycleSeconds = cycleSec,
+                        hasSavedConnection = markConnected || config.hasSavedConnection
                     )
                 }
             }
 
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val updated = readValidatedConfig() ?: return@setOnClickListener
+                val updated = readValidatedConfig(markConnected = true) ?: return@setOnClickListener
                 config = updated
                 ConnectionConfig.save(this, updated)
                 setCycleModesStopped()
@@ -1424,7 +1439,7 @@ class MainActivity : AppCompatActivity() {
 
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 if (inDemoMode) {
-                    val updated = readValidatedConfig() ?: return@setOnClickListener
+                    val updated = readValidatedConfig(markConnected = false) ?: return@setOnClickListener
                     config = updated
                     ConnectionConfig.save(this, updated)
                     if (cycleModesEnabled) scheduleNextCycleTick()
@@ -1502,6 +1517,8 @@ class MainActivity : AppCompatActivity() {
         if (max > 0f) (current / max).coerceIn(0f, 1f) else 0f
 
     companion object {
+        @Volatile private var autoConnectAttempted = false
+
         private const val KEY_FUNCTION_MODE = "function_mode"
         private const val KEY_CONTROLS_SUBPAGE = "controls_subpage"
         private const val KEY_ON_FOOT_COMBAT = "on_foot_combat"

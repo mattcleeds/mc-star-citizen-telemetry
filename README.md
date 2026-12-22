@@ -55,4 +55,5 @@ Or copy `app\build\outputs\apk\debug\app-debug.apk` directly to your Android dev
 
 ## Attribution & License Notes
 
-Protocol Buffer definitions in `app/src/main/proto/sc/game/telemetry/v1/` are sourced from Cloud Imperium Games' official [`cig-oss/starcitizen-sdk`](https://github.com/cig-oss/starcitizen-sdk) (Star Citizen Alpha 5.0.0, schema `sc.game.telemetry.v1`). See `THIRD_PARTY_SC_SDK_LICENSE.txt` and `THIRD_PARTY_SC_SDK_NOTICE.txt`.
+- Protocol Buffer definitions in `app/src/main/proto/sc/game/telemetry/v1/` are sourced from Cloud Imperium Games' official [`cig-oss/starcitizen-sdk`](https://github.com/cig-oss/starcitizen-sdk) (Star Citizen Alpha 5.0.0, schema `sc.game.telemetry.v1`). See `THIRD_PARTY_SC_SDK_LICENSE.txt` and `THIRD_PARTY_SC_SDK_NOTICE.txt`.
+- Offline top-down ship silhouettes in `app/src/main/assets/` (243 models) are sourced from [`Smiffleblurf/sc-fleet-atlas`](https://github.com/Smiffleblurf/sc-fleet-atlas), derived from public RSI Holoviewer 3D models for non-commercial fan use under Cloud Imperium Games' Fan Site Guidelines. Run `.\scripts\update-silhouettes.ps1` to refresh silhouettes when new ships are added.

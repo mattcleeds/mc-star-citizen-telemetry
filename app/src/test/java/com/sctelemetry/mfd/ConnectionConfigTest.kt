@@ -38,4 +38,11 @@ class ConnectionConfigTest {
         assertTrue(!cfg.toString().contains("super-secret-token"))
         assertEquals(ConnectionConfig.DEFAULT_DEMO_CYCLE_SECONDS, cfg.demoCycleSeconds)
     }
+
+    @Test
+    fun canAutoConnectRequiresSavedConnectionAndValidEndpoint() {
+        assertTrue(!ConnectionConfig().canAutoConnect())
+        assertTrue(ConnectionConfig(host = "192.168.1.50", port = 2942, hasSavedConnection = true).canAutoConnect())
+        assertTrue(!ConnectionConfig(host = "   ", port = 2942, hasSavedConnection = true).canAutoConnect())
+    }
 }
