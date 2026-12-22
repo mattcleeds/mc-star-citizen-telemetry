@@ -1,0 +1,16 @@
+{
+  "name": "sc-telemetry-web-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local gRPC-to-WebSocket bridge and full-screen PWA MFD/Controls web app for Star Citizen Telemetry API (sc.game.telemetry.v1)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "^1.12.6",
+    "@grpc/proto-loader": "^0.7.13",
+    "ws": "^8.18.1"
+  }
+}

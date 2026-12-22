@@ -8,3 +8,5 @@ captures/
 .cxx/
 *.keystore
 *.jks
+web-bridge/node_modules/
+web-bridge/config.json

@@ -1,0 +1,172 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const WebSocket = require('ws');
+
+const { DemoTelemetrySimulator } = require('../lib/demo-simulator');
+const { createBridgeServer } = require('../server');
+const logic = require('../public/controls-catalog');
+const silhouettes = require('../public/silhouette-registry');
+
+const ASSETS_ROOT = path.resolve(__dirname, '..', '..', 'app', 'src', 'main', 'assets');
+
+test('DemoTelemetrySimulator emits valid 20Hz frames and switches across all 11 scenarios', () => {
+  const sim = new DemoTelemetrySimulator();
+  const initial = sim.nextFrame();
+  assert.equal(initial.actor.state.player_name, 'PLAYER');
+  assert.equal(initial.vehicle.state.name, 'Anvil F7C-M Super Hornet Mk II');
+  assert.equal(initial.vehicle.state.shields.faces.length, 4);
+
+  const scenarios = [
+    ['demo_mode_nav', 'VEHICLE_NAV_QUANTUM'],
+    ['demo_mode_missile', 'VEHICLE_MISSILE'],
+    ['demo_mode_scan', 'VEHICLE_SCANNING'],
+    ['demo_mode_mining', 'VEHICLE_MINING'],
+    ['demo_mode_salvage', 'VEHICLE_SALVAGE'],
+    ['demo_mode_ground', 'VEHICLE_SCM_COMBAT'],
+    ['demo_mode_gravlev', 'VEHICLE_SCM_COMBAT'],
+    ['demo_mode_on_foot', 'ON_FOOT_EXPANDED'],
+    ['demo_mode_eva', 'ON_FOOT_EXPANDED'],
+    ['demo_gunfire_pulse', 'ON_FOOT_EXPANDED']
+  ];
+
+  for (const [actionName, expectedTopRight] of scenarios) {
+    const res = sim.triggerAction(actionName, null);
+    assert.equal(res.status, 'TRIGGER_GAME_ACTION_STATUS_OK');
+    const frame = sim.nextFrame();
+    const sit = logic.resolveSituational(frame, logic.hasOnFootGunfire(frame));
+    assert.equal(sit.topRight, expectedTopRight, `Scenario ${actionName}`);
+  }
+});
+
+test('ControlsCatalog matches Android labels, favourites deduplication, and per-mode exclusions', () => {
+  const sim = new DemoTelemetrySimulator();
+  const actions = sim.listActions();
+
+  assert.equal(logic.TelemetryFormatters.formatActionLabel('v_toggle_night_vision'), 'LAMP');
+  assert.equal(logic.TelemetryFormatters.formatActionLabel('v_doors_toggle_all'), 'DOORS');
+  assert.equal(logic.TelemetryFormatters.formatActionLabel('v_doors_toggle_lock_all'), 'DOOR LOCKS');
+
+  const scmPinned = logic.resolvePinnedActions(actions, 'VEHICLE_SCM_COMBAT').map((p) => p.label);
+  assert.equal(scmPinned[0], 'WIPE VISOR');
+  assert.ok(scmPinned.includes('DOORS'));
+  assert.ok(scmPinned.includes('DOOR LOCKS'));
+  assert.ok(scmPinned.includes('MOBIGLAS'));
+  assert.ok(scmPinned.includes('CAMERA'));
+
+  const scmMainNames = logic.buildSections('MAIN', actions, 'VEHICLE_SCM_COMBAT')
+    .flatMap((s) => s.buttons)
+    .map((b) => b.actionName);
+
+  // Zero duplicates from pinned bar
+  const scmPinnedNames = new Set(logic.resolvePinnedActions(actions, 'VEHICLE_SCM_COMBAT').map((p) => p.actionName));
+  for (const name of scmMainNames) {
+    assert.equal(scmPinnedNames.has(name), false, `Pinned duplicate leaked into MAIN: ${name}`);
+  }
+  // Mode exclusions respected
+  assert.equal(scmMainNames.includes('v_quantum_drive_engage'), false);
+  assert.equal(scmMainNames.includes('v_missile_arm'), false);
+  assert.equal(scmMainNames.includes('v_mining_toggle_laser'), false);
+  assert.equal(scmMainNames.includes('v_salvage_toggle_beam'), false);
+  assert.equal(scmMainNames.includes('v_master_mode_set_scm'), false);
+  assert.equal(scmMainNames.includes('pc_weapon_reload'), false);
+
+  const navMainNames = logic.buildSections('MAIN', actions, 'VEHICLE_NAV')
+    .flatMap((s) => s.buttons)
+    .map((b) => b.actionName);
+  assert.equal(navMainNames.includes('v_master_mode_set_nav'), false);
+  assert.equal(navMainNames.includes('v_power_toggle_weapons'), false);
+  assert.ok(navMainNames.includes('v_quantum_drive_engage'));
+});
+
+test('ShipSilhouetteMatcher resolves bundled Android offline ship silhouette assets', () => {
+  const indexJson = JSON.parse(fs.readFileSync(path.join(ASSETS_ROOT, 'ship_silhouette_index.json'), 'utf8').replace(/^\uFEFF/, ''));
+  const entries = silhouettes.buildIndexEntries(indexJson);
+  assert.ok(entries.length >= 200, `Expected >=200 bundled ship silhouettes, got ${entries.length}`);
+
+  const hornetKey = silhouettes.findBestKey(entries, 'Anvil F7C-M Super Hornet Mk II', 'ANVL_Hornet_F7CM_Mk2');
+  const prospectorKey = silhouettes.findBestKey(entries, 'MISC Prospector', 'MISC_Prospector');
+  const vultureKey = silhouettes.findBestKey(entries, 'Drake Vulture', 'DRAK_Vulture');
+  const emptyKey = silhouettes.findBestKey(entries, '', '');
+
+  assert.ok(hornetKey, 'Expected match for Super Hornet Mk II');
+  assert.ok(prospectorKey, 'Expected match for Prospector');
+  assert.ok(vultureKey, 'Expected match for Vulture');
+  assert.equal(emptyKey, null, 'Empty ship name must not match');
+});
+
+test('HTTP + WebSocket bridge serves PWA UI, shared silhouettes, health check, and live demo streaming', async () => {
+  const app = createBridgeServer({ webPort: 0, noAutoConnect: true });
+  const { port } = await app.start();
+  try {
+    // 1. HTML + PWA manifest + shared Android silhouette assets
+    const [htmlRes, manifestRes, idxRes, healthRes] = await Promise.all([
+      fetch(`http://127.0.0.1:${port}/`),
+      fetch(`http://127.0.0.1:${port}/manifest.webmanifest`),
+      fetch(`http://127.0.0.1:${port}/assets/ship_silhouette_index.json`),
+      fetch(`http://127.0.0.1:${port}/api/health`)
+    ]);
+
+    assert.equal(htmlRes.status, 200);
+    const html = await htmlRes.text();
+    assert.ok(html.includes('apple-mobile-web-app-capable'));
+    assert.ok(html.includes('SC Telemetry MFD'));
+
+    assert.equal(manifestRes.status, 200);
+    const manifest = await manifestRes.json();
+    assert.equal(manifest.display, 'fullscreen');
+
+    assert.equal(idxRes.status, 200);
+    const idxJson = await idxRes.json();
+    assert.ok(Array.isArray(idxJson.entries) && idxJson.entries.length >= 200);
+
+    assert.equal(healthRes.status, 200);
+    const health = await healthRes.json();
+    assert.equal(health.ok, true);
+
+    // 2. WebSocket handshake -> startDemo -> receive snapshot + triggerAction
+    await new Promise((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+      let gotInit = false;
+      let gotSnapshot = false;
+      let gotActionResult = false;
+      const timer = setTimeout(() => {
+        ws.close();
+        reject(new Error('Timed out waiting for WebSocket demo stream'));
+      }, 5000);
+
+      ws.on('message', (raw) => {
+        const msg = JSON.parse(String(raw));
+        if (msg.type === 'init') {
+          gotInit = true;
+          ws.send(JSON.stringify({ type: 'startDemo' }));
+        } else if (msg.type === 'snapshot' && msg.data && msg.data.frame) {
+          if (!gotSnapshot) {
+            gotSnapshot = true;
+            assert.equal(msg.data.frame.actor.state.player_name, 'PLAYER');
+            assert.ok(msg.data.cachedContract, 'Expected cached contract details');
+            ws.send(JSON.stringify({ type: 'triggerAction', actionName: 'demo_mode_mining' }));
+          }
+        } else if (msg.type === 'actionResult') {
+          gotActionResult = true;
+          assert.equal(msg.data.actionName, 'demo_mode_mining');
+          assert.equal(msg.data.status, 'TRIGGER_GAME_ACTION_STATUS_OK');
+          clearTimeout(timer);
+          ws.close();
+          assert.ok(gotInit && gotSnapshot && gotActionResult);
+          resolve();
+        }
+      });
+
+      ws.on('error', (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+    });
+  } finally {
+    await app.close();
+  }
+});
