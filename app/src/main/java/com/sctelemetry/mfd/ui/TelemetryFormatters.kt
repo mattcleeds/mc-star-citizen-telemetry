@@ -9,6 +9,7 @@ import sc.game.telemetry.v1.Types.GameState
 import sc.game.telemetry.v1.Types.QuantumTravelState
 import sc.game.telemetry.v1.Types.VehicleComponentDeploymentState
 import sc.game.telemetry.v1.Types.VehicleMasterMode
+import sc.game.telemetry.v1.Types.VehicleType
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -34,7 +35,29 @@ object TelemetryFormatters {
         else String.format(Locale.US, "%ds", secs)
     }
 
+    fun formatCountdown(endsAtUnixMs: Long, nowUnixMs: Long): String {
+        val remainingSec = ((endsAtUnixMs - nowUnixMs) / 1000L)
+        if (remainingSec <= 0L) return "EXPIRED"
+        val hours = remainingSec / 3600L
+        val mins = (remainingSec % 3600L) / 60L
+        val secs = remainingSec % 60L
+        return when {
+            hours > 0L -> String.format(Locale.US, "%dh %02dm", hours, mins)
+            mins > 0L -> String.format(Locale.US, "%dm %02ds", mins, secs)
+            else -> String.format(Locale.US, "%ds", secs)
+        }
+    }
+
     fun formatUec(uec: Long): String = String.format(Locale.US, "%,d aUEC", uec)
+
+    fun formatCompactUec(uec: Long): String {
+        val absU = abs(uec)
+        return when {
+            absU >= 1_000_000_000L -> String.format(Locale.US, "%.2fB", uec / 1_000_000_000.0)
+            absU >= 10_000_000L -> String.format(Locale.US, "%.2fM", uec / 1_000_000.0)
+            else -> String.format(Locale.US, "%,d", uec)
+        }
+    }
 
     fun formatPercent(ratio: Float): String =
         String.format(Locale.US, "%d%%", (ratio.coerceIn(0f, 1f) * 100f).roundToInt())
@@ -47,6 +70,14 @@ object TelemetryFormatters {
             else -> "---"
         }
         return if (!spooled && base != "---") "$base [SPOOL]" else base
+    }
+
+    fun formatVehicleType(type: VehicleType): String = when (type) {
+        VehicleType.VEHICLE_TYPE_SPACESHIP -> "SHIP"
+        VehicleType.VEHICLE_TYPE_GROUND -> "GROUND"
+        VehicleType.VEHICLE_TYPE_GRAVLEV -> "GRAVLEV"
+        VehicleType.VEHICLE_TYPE_BOAT -> "BOAT"
+        else -> "VEHICLE"
     }
 
     fun formatDeployment(state: VehicleComponentDeploymentState?): String = when (state) {
@@ -101,25 +132,46 @@ object TelemetryFormatters {
         else -> "---"
     }
 
-    fun formatEvent(type: GameEvent.GameEventType): String = when (type) {
-        GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_SPAWN -> "ACTOR SPAWN"
-        GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_DEAD -> "ACTOR DEAD"
-        GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_ENTER_SEAT -> "ENTERED SEAT"
-        GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT -> "LEFT SEAT"
-        GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_RESPAWN -> "RESPAWNED"
-        GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_DOWNED -> "INCAPACITATED"
-        else -> "EVENT"
+    fun formatEvent(type: GameEvent.GameEventType, detail: String = ""): String {
+        val base = when (type) {
+            GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_SPAWN -> "SPAWN"
+            GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_DEAD -> "DEAD"
+            GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_ENTER_SEAT -> "SEATED"
+            GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT -> "LEFT SEAT"
+            GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_RESPAWN -> "RESPAWN"
+            GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_DOWNED -> "DOWNED"
+            else -> "EVENT"
+        }
+        return if (detail.isNotBlank()) "$base ($detail)" else base
     }
 
     fun formatActionLabel(actionName: String): String {
+        val lower = actionName.lowercase(Locale.US)
+        when {
+            lower == "v_toggle_night_vision" || lower.contains("night_vision") || lower.contains("light_amplification") ->
+                return "LAMP"
+            lower == "v_doors_toggle_all" ->
+                return "DOORS"
+            lower == "v_doors_toggle_lock_all" ->
+                return "DOOR LOCKS"
+        }
         val cleaned = actionName
             .removePrefix("v_")
             .removePrefix("pc_")
+            .removePrefix("emote_")
+            .removePrefix("demo_")
             .removePrefix("ifcs_")
             .replace("toggle_", "")
+            .replace("weapon_countermeasure_", "")
             .replace('_', ' ')
             .trim()
-        return cleaned.uppercase(Locale.US).ifEmpty { actionName.uppercase(Locale.US) }
+        val upper = cleaned.uppercase(Locale.US).ifEmpty { actionName.uppercase(Locale.US) }
+        return when (upper) {
+            "NIGHT VISION" -> "LAMP"
+            "DOORS ALL" -> "DOORS"
+            "DOORS LOCK ALL" -> "DOOR LOCKS"
+            else -> upper
+        }
     }
 
     fun formatTriggerStatus(status: TriggerGameActionStatus): String = when (status) {

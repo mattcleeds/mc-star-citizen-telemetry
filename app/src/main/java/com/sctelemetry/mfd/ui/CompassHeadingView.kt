@@ -46,25 +46,25 @@ class CompassHeadingView @JvmOverloads constructor(
     }
 
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF8CB9CE.toInt()
-        typeface = Typeface.MONOSPACE
+        color = 0xFF9AC7DC.toInt()
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         textAlign = Paint.Align.CENTER
         textSize = 10f * density
     }
 
-    private val boxFillPaint = Paint().apply {
-        color = 0xFF0F2536.toInt()
-        style = Paint.Style.FILL
+    private val centerLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF38E0FF.toInt()
+        strokeWidth = 2f * density
+        strokeCap = Paint.Cap.ROUND
     }
 
     private val boxTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFF38E0FF.toInt()
         typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         textAlign = Paint.Align.CENTER
-        textSize = 12f * density
+        textSize = 11.5f * density
     }
 
-    private val centerBox = RectF()
     private val outerRect = RectF()
 
     fun setHeading(deg: Float, present: Boolean) {
@@ -92,10 +92,20 @@ class CompassHeadingView @JvmOverloads constructor(
         val startDeg = floor((headingDeg - 65f) / 5f).toInt() * 5
         val endDeg = startDeg + 135
 
-        val tickBottom = h - 4f * density
-        val minorTop = h - 10f * density
-        val majorTop = h - 16f * density
-        val textY = h - 19f * density
+        // Clean top digital readout + center lubber line above the compass numbers (no obscuring block)
+        val readout = if (hasValue) "${headingDeg.roundToInt().toString().padStart(3, '0')}°" else "---°"
+        canvas.drawText(readout, cx, 11.5f * density, boxTextPaint)
+
+        val pointerTop = 13.5f * density
+        val pointerBottom = 18.5f * density
+        canvas.drawLine(cx, pointerTop, cx, pointerBottom, centerLinePaint)
+        canvas.drawLine(cx - 3f * density, pointerBottom - 2.5f * density, cx, pointerBottom, centerLinePaint)
+        canvas.drawLine(cx + 3f * density, pointerBottom - 2.5f * density, cx, pointerBottom, centerLinePaint)
+
+        val tickBottom = h - 2.5f * density
+        val minorTop = h - 7f * density
+        val majorTop = h - 10.5f * density
+        val textY = majorTop - 2.5f * density
 
         for (d in startDeg..endDeg step 5) {
             val x = cx + (d - headingDeg) * pxPerDeg
@@ -114,15 +124,5 @@ class CompassHeadingView @JvmOverloads constructor(
                 canvas.drawText(label, x, textY, labelPaint)
             }
         }
-
-        // Center digital heading readout box
-        val boxW = 48f * density
-        val boxH = 19f * density
-        centerBox.set(cx - boxW * 0.5f, 2f * density, cx + boxW * 0.5f, 2f * density + boxH)
-        canvas.drawRect(centerBox, boxFillPaint)
-        canvas.drawRect(centerBox, majorTickPaint)
-
-        val readout = if (hasValue) headingDeg.roundToInt().toString().padStart(3, '0') else "---"
-        canvas.drawText(readout, cx, centerBox.bottom - 4.5f * density, boxTextPaint)
     }
 }
