@@ -20,6 +20,8 @@
     ['SCAN', 'demo_mode_scan'],
     ['MINE', 'demo_mode_mining'],
     ['SALV', 'demo_mode_salvage'],
+    ['COPLT', 'demo_mode_copilot'],
+    ['GUNNR', 'demo_mode_gunner'],
     ['ROVER', 'demo_mode_ground'],
     ['GRAV', 'demo_mode_gravlev'],
     ['FOOT', 'demo_mode_on_foot'],
@@ -75,7 +77,9 @@
     scan: new ShieldHullCanvas($('shieldHullScan'), silhouetteRegistry, { showFaceLabels: true }),
     mine: new ShieldHullCanvas($('shieldHullMine'), silhouetteRegistry, { showFaceLabels: true }),
     salv: new ShieldHullCanvas($('shieldHullSalv'), silhouetteRegistry, { showFaceLabels: true }),
-    refuel: new ShieldHullCanvas($('shieldHullRefuel'), silhouetteRegistry, { showFaceLabels: false })
+    refuel: new ShieldHullCanvas($('shieldHullRefuel'), silhouetteRegistry, { showFaceLabels: false }),
+    copilot: new ShieldHullCanvas($('shieldHullCopilot'), silhouetteRegistry, { showFaceLabels: true }),
+    gunner: new ShieldHullCanvas($('shieldHullGunner'), silhouetteRegistry, { showFaceLabels: true })
   };
 
   silhouetteRegistry.onReady(() => {
@@ -432,10 +436,25 @@
     }
   }
 
-  function renderTopLeftQuarter(situational, vehicle, actor) {
+  function renderTopLeftQuarter(situational, vehicle, weapons, turret, actor, gunfireActive) {
     const showVitals = situational.topLeft === 'VITALS';
+    const showCopilot = situational.topLeft === 'COPILOT_MFD';
+    const showGunner = situational.topLeft === 'GUNNER_MFD';
+    const showPilot = !showVitals && !showCopilot && !showGunner;
+
     $('tlVitals').classList.toggle('hidden', !showVitals);
-    $('tlVehicleMfd').classList.toggle('hidden', showVitals);
+    $('tlVehicleMfd').classList.toggle('hidden', !showPilot);
+    $('tlCopilotMfd').classList.toggle('hidden', !showCopilot);
+    $('tlGunnerMfd').classList.toggle('hidden', !showGunner);
+
+    if (showCopilot) {
+      renderTopLeftCopilot(situational, vehicle, actor);
+      return;
+    }
+    if (showGunner) {
+      renderTopLeftGunner(vehicle, weapons, turret, actor, gunfireActive);
+      return;
+    }
 
     if (showVitals) {
       const vitals = actor && actor.vitals ? actor.vitals : null;
@@ -569,6 +588,200 @@
     setTone($('pillMfdLamp'), lampOn ? 'amber' : 'off');
   }
 
+  function renderTopLeftCopilot(situational, vehicle, actor) {
+    const aState = actor && actor.state ? actor.state : null;
+    const vTypeLabel = TelemetryFormatters.formatVehicleType(situational.vehicleType);
+    $('tvCopilotTlHeader').textContent = `${vTypeLabel} • COPILOT`;
+
+    const opMode = aState && aState.operator_mode ? aState.operator_mode : null;
+    const opText = opMode ? TelemetryFormatters.formatOperatorMode(opMode) : 'STANDBY';
+    const opActive = Boolean(opMode && opMode !== 'ACTOR_OPERATOR_MODE_UNSPECIFIED' && opMode !== 'ACTOR_OPERATOR_MODE_INACTIVE');
+    $('tvCopilotOpBadge').textContent = opText === '---' ? 'OP: STANDBY' : `OP: ${opText}`;
+    setTone($('tvCopilotOpBadge'), opActive ? 'cyan' : 'off');
+
+    const flight = vehicle && vehicle.flight ? vehicle.flight : null;
+    const inst = flight && flight.instruments ? flight.instruments : null;
+    const fState = flight && flight.state ? flight.state : null;
+    const pwr = vehicle && vehicle.power ? vehicle.power : null;
+
+    if (inst) {
+      $('tvCopilotSpeed').textContent = `${Math.round(inst.speed || 0)} m/s`;
+      const vsi = Math.round(inst.vertical_speed_indicator || 0);
+      $('tvCopilotVsi').textContent = `VSI ${vsi >= 0 ? '+' : ''}${vsi}`;
+      $('tvCopilotHeading').textContent = `${String(Math.round(inst.heading || 0) % 360).padStart(3, '0')}°`;
+      $('tvCopilotGForce').textContent = inst.g_meter ? `${(inst.g_meter.current || 0).toFixed(1)} G` : '--- G';
+      $('tvCopilotAlt').textContent = inst.altitude !== undefined && inst.altitude !== null
+        ? TelemetryFormatters.formatDistance(inst.altitude)
+        : 'SPACE';
+      $('tvCopilotRadarAlt').textContent = `RDR ${TelemetryFormatters.formatDistance(inst.radar_altitude || 0)}`;
+
+      const h2 = inst.hydrogen_fuel || 0;
+      setGauge('barCopilotH2', 'H2 FUEL', TelemetryFormatters.formatPercent(h2), h2, h2 < 0.2 ? 'var(--red)' : 'var(--cyan)');
+      if (inst.quantum_fuel !== undefined && inst.quantum_fuel !== null) {
+        setGauge('barCopilotQt', 'QT FUEL', TelemetryFormatters.formatPercent(inst.quantum_fuel), inst.quantum_fuel,
+          inst.quantum_fuel < 0.15 ? 'var(--amber)' : 'var(--purple)');
+      } else {
+        setGauge('barCopilotQt', 'QT FUEL', 'N/A', 0, 'var(--text-muted)');
+      }
+    } else {
+      $('tvCopilotSpeed').textContent = '--- m/s';
+      $('tvCopilotVsi').textContent = 'VSI ---';
+      $('tvCopilotHeading').textContent = '---°';
+      $('tvCopilotGForce').textContent = '--- G';
+      $('tvCopilotAlt').textContent = '---';
+      $('tvCopilotRadarAlt').textContent = 'RDR ---';
+      setGauge('barCopilotH2', 'H2 FUEL', '---', 0, 'var(--text-muted)');
+      setGauge('barCopilotQt', 'QT FUEL', '---', 0, 'var(--text-muted)');
+    }
+
+    const mm = vehicle && vehicle.master_mode ? vehicle.master_mode : null;
+    if (mm) {
+      $('tvCopilotMasterMode').textContent = TelemetryFormatters.formatMasterMode(mm.mode, Boolean(mm.spooled));
+      $('tvCopilotMasterMode').style.color = !mm.spooled
+        ? 'var(--amber)'
+        : (mm.mode === 'VEHICLE_MASTER_MODE_NAVIGATION' ? 'var(--purple)' : 'var(--cyan)');
+    } else {
+      $('tvCopilotMasterMode').textContent = '---';
+      $('tvCopilotMasterMode').style.color = 'var(--text-muted)';
+    }
+    $('tvCopilotSeatName').textContent = ((aState && aState.seat_name) || 'COPILOT').toUpperCase();
+
+    const qt = vehicle && vehicle.quantum_travel ? vehicle.quantum_travel : null;
+    if (qt) {
+      $('tvCopilotQtState').textContent = TelemetryFormatters.formatQuantumState(qt.state);
+      const tone = qt.state === 'QUANTUM_TRAVEL_STATE_TRAVELING' ? 'green'
+        : (qt.state === 'QUANTUM_TRAVEL_STATE_ALIGNING' || qt.state === 'QUANTUM_TRAVEL_STATE_IDLE' ? 'cyan'
+          : (qt.state === 'QUANTUM_TRAVEL_STATE_COOLDOWN' ? 'amber' : 'off'));
+      setTone($('tvCopilotQtState'), tone);
+      $('tvCopilotQtDest').textContent = qt.destination ? `DEST: ${qt.destination.display_name}` : 'DEST: NO TARGET';
+      const parts = [
+        `SPL ${TelemetryFormatters.formatPercent(qt.spool_ratio || 0)}`,
+        `CAL ${TelemetryFormatters.formatPercent(qt.calibration_ratio || 0)}`
+      ];
+      if (qt.eta_seconds !== undefined && qt.eta_seconds !== null) parts.push(`ETA ${TelemetryFormatters.formatEta(qt.eta_seconds)}`);
+      if (qt.remaining_distance_m !== undefined && qt.remaining_distance_m !== null) parts.push(TelemetryFormatters.formatDistance(qt.remaining_distance_m));
+      $('tvCopilotQtProgress').textContent = parts.join(' • ');
+    } else {
+      $('tvCopilotQtState').textContent = 'NO QDRV';
+      setTone($('tvCopilotQtState'), 'off');
+      $('tvCopilotQtDest').textContent = 'DEST: NO QUANTUM DRIVE';
+      $('tvCopilotQtProgress').textContent = 'QUANTUM SYSTEM UNAVAILABLE';
+    }
+
+    setBoolPill($('pillCopilotPwrPlant'), Boolean(pwr && pwr.powerplants));
+    setBoolPill($('pillCopilotPwrEng'), Boolean(pwr && pwr.engines));
+    setBoolPill($('pillCopilotPwrWpn'), Boolean(pwr && pwr.weapons));
+    setBoolPill($('pillCopilotPwrCool'), Boolean(pwr && pwr.coolers));
+    setBoolPill($('pillCopilotPwrSens'), Boolean(pwr && pwr.sensors));
+    setBoolPill($('pillCopilotPwrShdGen'), Boolean(pwr && pwr.shield_generators));
+    setBoolPill($('pillCopilotPwrShdEmt'), Boolean(pwr && pwr.shield_emitters));
+    setBoolPill($('pillCopilotPwrLife'), Boolean(pwr && pwr.life_support));
+    setBoolPill($('pillCopilotPwrGrav'), Boolean(pwr && pwr.gravity_generators));
+
+    const gear = fState ? fState.gear : null;
+    $('pillCopilotGear').textContent = `GEAR ${TelemetryFormatters.formatDeployment(gear)}`;
+    setTone($('pillCopilotGear'),
+      gear === 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED' ? 'green'
+        : (gear === 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING' || gear === 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING' ? 'amber' : 'off'));
+
+    const doors = vehicle && vehicle.doors ? vehicle.doors : null;
+    const doorsOpen = Boolean(doors && doors.open_state === 'DOOR_OPEN_STATE_OPENED');
+    $('pillCopilotDoors').textContent = doors
+      ? (doorsOpen ? 'DOORS OPEN' : (doors.open_state === 'DOOR_OPEN_STATE_CLOSED' ? 'DOORS SHUT' : 'DOORS ---'))
+      : 'DOORS ---';
+    setTone($('pillCopilotDoors'), doorsOpen ? 'red' : (doors ? 'green' : 'off'));
+
+    const doorsLocked = Boolean(doors && doors.lock_state === 'DOOR_LOCK_STATE_LOCKED');
+    $('pillCopilotLocks').textContent = doors
+      ? (doorsLocked ? 'LOCKED' : (doors.lock_state === 'DOOR_LOCK_STATE_UNLOCKED' ? 'UNLOCKED' : 'LOCKS ---'))
+      : 'LOCKS ---';
+    setTone($('pillCopilotLocks'), doorsLocked ? 'cyan' : (doors ? 'amber' : 'off'));
+
+    const lights = Boolean(vehicle && vehicle.lights_enabled);
+    $('pillCopilotLights').textContent = lights ? 'LIGHTS ON' : 'LIGHTS';
+    setTone($('pillCopilotLights'), lights ? 'amber' : 'off');
+  }
+
+  function renderTopLeftGunner(vehicle, weapons, turret, actor, gunfireActive) {
+    const aState = actor && actor.state ? actor.state : null;
+    const opMode = aState && aState.operator_mode ? aState.operator_mode : null;
+    const opText = opMode ? TelemetryFormatters.formatOperatorMode(opMode) : 'TURRET';
+    $('tvGunnerOpBadge').textContent = opText === '---' ? 'OP: TURRET' : `OP: ${opText}`;
+    setTone($('tvGunnerOpBadge'), 'amber');
+
+    $('tvGunnerSeatName').textContent = ((aState && aState.seat_name) || 'MANNED TURRET').toUpperCase();
+
+    const mm = vehicle && vehicle.master_mode ? vehicle.master_mode.mode : null;
+    const inNavMode = mm === 'VEHICLE_MASTER_MODE_NAVIGATION';
+
+    if (weapons) {
+      const wList = weapons.weapons || [];
+      const total = wList.length;
+      const ready = wList.filter((w) => w.ready_to_fire).length;
+      const powered = wList.filter((w) => w.is_powered).length;
+
+      $('tvGunnerReadyCount').textContent = `${ready} / ${total} READY`;
+      $('tvGunnerReadyCount').style.color = total === 0
+        ? 'var(--text-muted)'
+        : (ready === total ? 'var(--green)' : ((ready > 0 || powered > 0) ? 'var(--amber)' : 'var(--red)'));
+      $('tvGunnerPreset').textContent = `PRESET #${(weapons.preset_index || 0) + 1}: ${weapons.preset_name || 'TURRET'}`;
+
+      if (gunfireActive) {
+        $('tvGunnerFiringBadge').textContent = 'FIRING';
+        setTone($('tvGunnerFiringBadge'), 'red');
+      } else if (inNavMode) {
+        $('tvGunnerFiringBadge').textContent = 'NAV SAFE';
+        setTone($('tvGunnerFiringBadge'), 'amber');
+      } else if (ready > 0) {
+        $('tvGunnerFiringBadge').textContent = 'ARMED';
+        setTone($('tvGunnerFiringBadge'), 'green');
+      } else if (powered > 0) {
+        $('tvGunnerFiringBadge').textContent = 'POWERED';
+        setTone($('tvGunnerFiringBadge'), 'amber');
+      } else {
+        $('tvGunnerFiringBadge').textContent = 'OFFLINE';
+        setTone($('tvGunnerFiringBadge'), 'off');
+      }
+
+      if (total > 0) {
+        $('tvGunnerWeaponsList').textContent = wList.slice(0, 6).map((w) => {
+          const tag = w.ready_to_fire ? '[RDY]' : (w.is_powered ? '[PWR]' : '[OFF]');
+          const grp = w.contained_in_preset ? '*' : ' ';
+          return `${grp}${tag} ${w.name}`;
+        }).join('\n');
+      } else {
+        $('tvGunnerWeaponsList').textContent = 'No turret weapons reported';
+      }
+
+      const ws = weapons.settings || {};
+      setBoolPill($('pillGunnerStagger'), Boolean(ws.staggered_fire));
+      setBoolPill($('pillGunnerGimbal'), Boolean(ws.gimbals_locked));
+      setBoolPill($('pillGunnerLagPip'), Boolean(ws.use_lag_pips));
+      setBoolPill($('pillGunnerSinglePip'), Boolean(ws.use_single_pips));
+      setBoolPill($('pillGunnerFadePip'), Boolean(ws.use_fading_pips));
+      setBoolPill($('pillGunnerPrecLines'), Boolean(ws.precision_lines));
+      setBoolPill($('pillGunnerMagUi'), Boolean(ws.magnified_ui));
+    } else {
+      $('tvGunnerReadyCount').textContent = '--- READY';
+      $('tvGunnerReadyCount').style.color = 'var(--text-muted)';
+      $('tvGunnerPreset').textContent = 'PRESET: ---';
+      $('tvGunnerFiringBadge').textContent = inNavMode ? 'NAV SAFE' : 'STANDBY';
+      setTone($('tvGunnerFiringBadge'), inNavMode ? 'amber' : 'off');
+      $('tvGunnerWeaponsList').textContent = 'Waiting for turret weapons telemetry';
+      setBoolPill($('pillGunnerStagger'), false);
+      setBoolPill($('pillGunnerGimbal'), false);
+      setBoolPill($('pillGunnerLagPip'), false);
+      setBoolPill($('pillGunnerSinglePip'), false);
+      setBoolPill($('pillGunnerFadePip'), false);
+      setBoolPill($('pillGunnerPrecLines'), false);
+      setBoolPill($('pillGunnerMagUi'), false);
+    }
+
+    const fSet = vehicle && vehicle.flight && vehicle.flight.settings ? vehicle.flight.settings : null;
+    const lampOn = Boolean((turret && turret.light_amplification) || (fSet && fSet.flight_light_amplification));
+    setTone($('pillGunnerLamp'), lampOn ? 'amber' : 'off');
+  }
+
   function renderTopRightQuarter(situational, vehicle, weapons, turret, actor, blinkOn) {
     const mode = situational.topRight;
     const panels = {
@@ -577,7 +790,9 @@
       trScanningMode: mode === 'VEHICLE_SCANNING',
       trMiningMode: mode === 'VEHICLE_MINING',
       trSalvageMode: mode === 'VEHICLE_SALVAGE',
-      trRefuelMode: mode === 'VEHICLE_REFUEL'
+      trRefuelMode: mode === 'VEHICLE_REFUEL',
+      trCopilotTactical: mode === 'COPILOT_TACTICAL',
+      trGunnerDefense: mode === 'GUNNER_DEFENSE'
     };
     panels.trCombatScm = !Object.values(panels).some(Boolean);
 
@@ -591,6 +806,8 @@
     else if (panels.trMiningMode) renderTopRightMining(vehicle, actor);
     else if (panels.trSalvageMode) renderTopRightSalvage(vehicle, actor, blinkOn);
     else if (panels.trRefuelMode) renderTopRightRefuel(vehicle);
+    else if (panels.trCopilotTactical) renderTopRightCopilot(vehicle, weapons, turret, actor, blinkOn);
+    else if (panels.trGunnerDefense) renderTopRightGunner(vehicle, weapons, turret, blinkOn);
     else renderTopRightCombat(mode, vehicle, weapons, turret, blinkOn);
   }
 
@@ -911,6 +1128,186 @@
     applyInAirAndDoorPills($('pillRefuelInAir'), $('pillRefuelDoorOpen'), vehicle);
   }
 
+  function renderTopRightCopilot(vehicle, weapons, turret, actor, blinkOn) {
+    updateShieldView(shieldViews.copilot, vehicle);
+
+    const shields = vehicle && vehicle.shields ? vehicle.shields : null;
+    const shTxt = shields ? TelemetryFormatters.formatPercent(shields.level || 0) : 'N/A';
+    const hlTxt = vehicle && vehicle.health !== undefined && vehicle.health !== null
+      ? TelemetryFormatters.formatPercent(vehicle.health)
+      : 'N/A';
+    $('tvCopilotShieldSummary').textContent = `SHD ${shTxt}   HULL ${hlTxt}`;
+
+    const flight = vehicle && vehicle.flight ? vehicle.flight : null;
+    const inst = flight && flight.instruments ? flight.instruments : null;
+    const fState = flight && flight.state ? flight.state : null;
+    const fSet = flight && flight.settings ? flight.settings : null;
+    const aState = actor && actor.state ? actor.state : null;
+
+    applyAvailabilityPill($('pillCopilotCoupled'), 'CPLD', 'DCPL', fSet && fSet.ifcs_coupled);
+    const vtol = fState ? fState.vtol : null;
+    $('pillCopilotVtol').textContent = `VTOL ${TelemetryFormatters.formatDeployment(vtol)}`;
+    setTone($('pillCopilotVtol'), vtol === 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED' ? 'cyan' : 'off');
+
+    if (inst && inst.boost) {
+      const b = inst.boost;
+      $('pillCopilotBoost').textContent = `BST ${TelemetryFormatters.formatPercent(b.reserves || 0)}`;
+      setTone($('pillCopilotBoost'), b.critical ? 'red' : (b.engaged ? 'amber' : 'green'));
+    } else {
+      $('pillCopilotBoost').textContent = 'BST ---';
+      setTone($('pillCopilotBoost'), 'off');
+    }
+
+    const lampOn = Boolean((turret && turret.light_amplification) || (fSet && fSet.flight_light_amplification));
+    setTone($('pillCopilotLamp'), lampOn ? 'amber' : 'off');
+
+    if (weapons) {
+      let decoys = 0, noise = 0;
+      for (const cm of (weapons.countermeasures || [])) {
+        if (cm.type === 'COUNTERMEASURE_TYPE_DECOY') decoys += (cm.amount || 0);
+        else if (cm.type === 'COUNTERMEASURE_TYPE_NOISE') noise += (cm.amount || 0);
+      }
+      $('tvCopilotCountermeasures').textContent = `DECOY:${decoys}  NOISE:${noise}`;
+    } else {
+      $('tvCopilotCountermeasures').textContent = 'D:-- N:--';
+    }
+
+    const wList = weapons && Array.isArray(weapons.weapons) ? weapons.weapons : [];
+    if (wList.length > 0) {
+      $('tvCopilotPresetOrSeat').textContent = `PRESET #${(weapons.preset_index || 0) + 1}: ${weapons.preset_name || 'STATION'}`;
+      $('tvCopilotWeaponsOrSystems').textContent = wList.slice(0, 6).map((w) => {
+        const tag = w.ready_to_fire ? '[RDY]' : (w.is_powered ? '[PWR]' : '[OFF]');
+        const grp = w.contained_in_preset ? '*' : ' ';
+        return `${grp}${tag} ${w.name}`;
+      }).join('\n');
+    } else {
+      const seatLabel = ((aState && aState.seat_name) || 'COPILOT').toUpperCase();
+      $('tvCopilotPresetOrSeat').textContent = `SEAT: ${seatLabel}`;
+      const coreStr = (fSet && fSet.ifcs_core && fSet.ifcs_core.active) ? 'ON' : 'OFF';
+      const gSafeStr = (fSet && fSet.ifcs_g_safe && fSet.ifcs_g_safe.active) ? 'ON' : 'OFF';
+      const espStr = (fSet && fSet.ifcs_esp && fSet.ifcs_esp.active) ? 'ON' : 'OFF';
+      const proxStr = (fSet && fSet.ifcs_proximity_assist && fSet.ifcs_proximity_assist.active) ? 'ON' : 'OFF';
+      const gravStr = (fSet && fSet.ifcs_gravity_compensation && fSet.ifcs_gravity_compensation.active) ? 'ON' : 'OFF';
+      const stabStr = (fSet && fSet.ifcs_stability && fSet.ifcs_stability.active) ? 'ON' : 'OFF';
+      const atmoStr = inst
+        ? ((inst.atmospheric_density || 0) > 0.001 ? `${inst.atmospheric_density.toFixed(2)} kg/m³` : 'VACUUM')
+        : '---';
+      const peakGStr = (inst && inst.g_meter) ? `${(inst.g_meter.max || 0).toFixed(1)}G` : '---';
+      $('tvCopilotWeaponsOrSystems').textContent = [
+        `IFCS: CORE ${coreStr} • G-SAFE ${gSafeStr} • ESP ${espStr}`,
+        `ASSIST: PROX ${proxStr} • GRAV ${gravStr} • STAB ${stabStr}`,
+        `ATMO: ${atmoStr} • PEAK G: ${peakGStr}`,
+        'STATION WEAPONS: NONE ASSIGNED'
+      ].join('\n');
+    }
+
+    const ann = vehicle && vehicle.annunciators ? vehicle.annunciators : null;
+    applyAnnunciator($('annCopilotPwr'), ann && ann.pwr, blinkOn);
+    applyAnnunciator($('annCopilotWpn'), ann && ann.wpn, blinkOn);
+    applyAnnunciator($('annCopilotThr'), ann && ann.thr, blinkOn);
+    applyAnnunciator($('annCopilotShld'), ann && ann.shld, blinkOn);
+    applyAnnunciator($('annCopilotCool'), ann && ann.cool, blinkOn);
+    applyAnnunciator($('annCopilotQdrv'), ann && ann.qdrv, blinkOn);
+    applyAnnunciator($('annCopilotRadr'), ann && ann.radr, blinkOn);
+    applyAnnunciator($('annCopilotProx'), ann && ann.prox, blinkOn);
+    applyAnnunciator($('annCopilotHit'), ann && ann.hit, blinkOn);
+    applyAnnunciator($('annCopilotMisl'), ann && ann.misl, blinkOn);
+    applyInAirAndDoorPills($('annCopilotInAir'), $('annCopilotDoorOpen'), vehicle);
+  }
+
+  function renderTopRightGunner(vehicle, weapons, turret, blinkOn) {
+    updateShieldView(shieldViews.gunner, vehicle);
+
+    if (weapons) {
+      let decoys = 0, noise = 0;
+      for (const cm of (weapons.countermeasures || [])) {
+        if (cm.type === 'COUNTERMEASURE_TYPE_DECOY') decoys += (cm.amount || 0);
+        else if (cm.type === 'COUNTERMEASURE_TYPE_NOISE') noise += (cm.amount || 0);
+      }
+      $('tvGunnerCountermeasures').textContent = `DECOY:${decoys}  NOISE:${noise}`;
+    } else {
+      $('tvGunnerCountermeasures').textContent = 'D:-- N:--';
+    }
+
+    const mm = vehicle && vehicle.master_mode ? vehicle.master_mode : null;
+    if (mm) {
+      $('tvGunnerMasterMode').textContent = TelemetryFormatters.formatMasterMode(mm.mode, Boolean(mm.spooled));
+      setTone($('tvGunnerMasterMode'), (!mm.spooled || mm.mode === 'VEHICLE_MASTER_MODE_NAVIGATION') ? 'amber' : 'cyan');
+    } else {
+      $('tvGunnerMasterMode').textContent = 'MODE ---';
+      setTone($('tvGunnerMasterMode'), 'off');
+    }
+
+    const shields = vehicle && vehicle.shields ? vehicle.shields : null;
+    if (shields) {
+      const lvl = shields.level || 0;
+      $('tvGunnerShieldPct').textContent = `SHD ${TelemetryFormatters.formatPercent(lvl)}`;
+      $('tvGunnerShieldPct').style.color = lvl < 0.25 ? 'var(--red)' : (lvl < 0.6 ? 'var(--amber)' : 'var(--cyan)');
+    } else {
+      $('tvGunnerShieldPct').textContent = 'SHD N/A';
+      $('tvGunnerShieldPct').style.color = 'var(--text-muted)';
+    }
+
+    if (vehicle && vehicle.health !== undefined && vehicle.health !== null) {
+      const hl = vehicle.health;
+      $('tvGunnerHullPct').textContent = `HULL ${TelemetryFormatters.formatPercent(hl)}`;
+      $('tvGunnerHullPct').style.color = hl < 0.35 ? 'var(--red)' : (hl < 0.7 ? 'var(--amber)' : 'var(--green)');
+    } else {
+      $('tvGunnerHullPct').textContent = 'HULL N/A';
+      $('tvGunnerHullPct').style.color = 'var(--text-muted)';
+    }
+
+    const ann = vehicle && vehicle.annunciators ? vehicle.annunciators : null;
+    const isAlert = (st) => st === 'ANNUNCIATOR_STATE_MAJOR_FLASHING' || st === 'ANNUNCIATOR_STATE_MAJOR_ON' || st === 'ANNUNCIATOR_STATE_MINOR_FLASHING';
+    const isProx = (st) => isAlert(st) || st === 'ANNUNCIATOR_STATE_MINOR_ON';
+
+    if (ann && isAlert(ann.misl)) {
+      $('tvGunnerThreatStatus').textContent = 'MISSILE LOCK!';
+      $('tvGunnerThreatStatus').style.color = blinkOn ? 'var(--red)' : 'var(--amber)';
+    } else if (ann && isAlert(ann.hit)) {
+      $('tvGunnerThreatStatus').textContent = 'TAKING FIRE!';
+      $('tvGunnerThreatStatus').style.color = blinkOn ? 'var(--red)' : 'var(--amber)';
+    } else if (ann && isProx(ann.prox)) {
+      $('tvGunnerThreatStatus').textContent = 'PROXIMITY';
+      $('tvGunnerThreatStatus').style.color = 'var(--amber)';
+    } else {
+      $('tvGunnerThreatStatus').textContent = 'ALL CLEAR';
+      $('tvGunnerThreatStatus').style.color = 'var(--green)';
+    }
+
+    const flight = vehicle && vehicle.flight ? vehicle.flight : null;
+    const inst = flight && flight.instruments ? flight.instruments : null;
+    const fSet = flight && flight.settings ? flight.settings : null;
+    const lampOn = Boolean((turret && turret.light_amplification) || (fSet && fSet.flight_light_amplification));
+    $('tvGunnerLampStatus').textContent = lampOn ? 'LAMP ON' : 'LAMP OFF';
+    $('tvGunnerLampStatus').style.color = lampOn ? 'var(--amber)' : 'var(--text-muted)';
+
+    if (inst) {
+      $('tvGunnerHostSpeed').textContent = `${Math.round(inst.speed || 0)} m/s`;
+      $('tvGunnerHostHeading').textContent = `HDG ${String(Math.round(inst.heading || 0) % 360).padStart(3, '0')}°`;
+      const gText = inst.g_meter ? `${(inst.g_meter.current || 0).toFixed(1)} G` : '--- G';
+      const boostOrRdr = (inst.boost && inst.boost.engaged)
+        ? 'BOOST ON'
+        : `RDR ${TelemetryFormatters.formatDistance(inst.radar_altitude || 0)}`;
+      $('tvGunnerHostGForce').textContent = `${gText}  •  ${boostOrRdr}`;
+    } else {
+      $('tvGunnerHostSpeed').textContent = '--- m/s';
+      $('tvGunnerHostHeading').textContent = 'HDG ---°';
+      $('tvGunnerHostGForce').textContent = '--- G  •  RDR ---';
+    }
+
+    applyAnnunciator($('annGunnerWpn'), ann && ann.wpn, blinkOn);
+    applyAnnunciator($('annGunnerShld'), ann && ann.shld, blinkOn);
+    applyAnnunciator($('annGunnerPwr'), ann && ann.pwr, blinkOn);
+    applyAnnunciator($('annGunnerCool'), ann && ann.cool, blinkOn);
+    applyAnnunciator($('annGunnerRadr'), ann && ann.radr, blinkOn);
+    applyAnnunciator($('annGunnerHit'), ann && ann.hit, blinkOn);
+    applyAnnunciator($('annGunnerMisl'), ann && ann.misl, blinkOn);
+    applyAnnunciator($('annGunnerProx'), ann && ann.prox, blinkOn);
+    applyAnnunciator($('annGunnerThr'), ann && ann.thr, blinkOn);
+    applyInAirAndDoorPills($('annGunnerInAir'), $('annGunnerDoorOpen'), vehicle);
+  }
+
   function renderBottomPanel(snapshot, vehicle, actor, game) {
     // Col 1: Active Mission
     const contract = snapshot.cachedContract;
@@ -1180,7 +1577,7 @@
 
     const badge = $('headerModeBadge');
     badge.textContent = situational.situationBadge;
-    if (['VEHICLE_MINING', 'VEHICLE_SALVAGE', 'VEHICLE_SCANNING'].includes(situational.topRight)) {
+    if (['VEHICLE_MINING', 'VEHICLE_SALVAGE', 'VEHICLE_SCANNING', 'GUNNER_DEFENSE'].includes(situational.topRight)) {
       setTone(badge, 'amber');
     } else if (situational.topRight === 'ON_FOOT_EXPANDED') {
       setTone(badge, onFootCombatActive ? 'red' : 'green');
@@ -1188,9 +1585,11 @@
       setTone(badge, 'cyan');
     }
 
+    const gunfireActive = Boolean(frame.force_feedback && (frame.force_feedback.gunfire || 0) > 0.05);
+
     if (functionMode === 'MFD') {
       renderFixedPlayerStrip(actor, game);
-      renderTopLeftQuarter(situational, vehicle, actor);
+      renderTopLeftQuarter(situational, vehicle, weapons, turret, actor, gunfireActive);
       renderTopRightQuarter(situational, vehicle, weapons, turret, actor, blinkOn);
       renderBottomPanel(latestSnapshot, vehicle, actor, game);
     } else {

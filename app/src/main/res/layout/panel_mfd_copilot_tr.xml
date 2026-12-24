@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:visibility="gone">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingBottom="2dp">
+
+        <TextView
+            android:id="@+id/tvCopilotTrHeader"
+            style="@style/MfdPanelHeader"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:paddingBottom="0dp"
+            android:text="COPILOT • SHIELDS, SYSTEMS &amp; ALERTS" />
+
+        <TextView
+            android:id="@+id/tvCopilotCountermeasures"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:text="D:-- N:--"
+            android:textColor="@color/mfd_amber"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <com.sctelemetry.mfd.ui.ShieldHullView
+            android:id="@+id/shieldHullCopilot"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1.05" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="6dp"
+            android:layout_weight="0.95"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvCopilotShieldSummary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:text="SHD ---  HULL ---"
+                android:textColor="@color/mfd_cyan"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvCopilotPresetOrSeat"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:text="SEAT: COPILOT"
+                android:textColor="@color/mfd_text_secondary"
+                android:textSize="10sp" />
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:orientation="horizontal">
+                <TextView android:id="@+id/pillCopilotCoupled" style="@style/MfdPill" android:text="CPLD" />
+                <TextView android:id="@+id/pillCopilotVtol" style="@style/MfdPill" android:text="VTOL" />
+                <TextView android:id="@+id/pillCopilotBoost" style="@style/MfdPill" android:text="BST ---" />
+                <TextView android:id="@+id/pillCopilotLamp" style="@style/MfdPill" android:text="LAMP" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvCopilotWeaponsOrSystems"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="3dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:lineSpacingExtra="1.5dp"
+                android:maxLines="6"
+                android:text="Ship systems nominal"
+                android:textColor="@color/mfd_text_primary"
+                android:textSize="10sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Full 10-Indicator Master Annunciators + Flight/Door Alerts -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal">
+        <TextView android:id="@+id/annCopilotPwr" style="@style/MfdPillTall" android:text="PWR" />
+        <TextView android:id="@+id/annCopilotWpn" style="@style/MfdPillTall" android:text="WPN" />
+        <TextView android:id="@+id/annCopilotThr" style="@style/MfdPillTall" android:text="THR" />
+        <TextView android:id="@+id/annCopilotShld" style="@style/MfdPillTall" android:text="SHLD" />
+        <TextView android:id="@+id/annCopilotCool" style="@style/MfdPillTall" android:text="COOL" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <TextView android:id="@+id/annCopilotQdrv" style="@style/MfdPillTall" android:text="QDRV" android:textSize="10.5sp" />
+        <TextView android:id="@+id/annCopilotRadr" style="@style/MfdPillTall" android:text="RADR" android:textSize="10.5sp" />
+        <TextView android:id="@+id/annCopilotProx" style="@style/MfdPillTall" android:text="PROX" android:textSize="10.5sp" />
+        <TextView android:id="@+id/annCopilotHit" style="@style/MfdPillTall" android:text="HIT" android:textSize="10.5sp" />
+        <TextView android:id="@+id/annCopilotMisl" style="@style/MfdPillTall" android:text="MISL" android:textSize="10.5sp" />
+        <TextView android:id="@+id/annCopilotInAir" style="@style/MfdPillTall" android:text="IN AIR" android:textSize="10.5sp" />
+        <TextView android:id="@+id/annCopilotDoorOpen" style="@style/MfdPillTall" android:text="DOOR OPEN" android:textSize="10.5sp" />
+    </LinearLayout>
+</LinearLayout>

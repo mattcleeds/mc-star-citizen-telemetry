@@ -274,6 +274,20 @@
                     <TextView android:id="@+id/pillMfdLamp" style="@style/MfdPillTall" android:text="LAMP" />
                 </LinearLayout>
             </LinearLayout>
+
+            <!-- TOP-LEFT STATE C: COPILOT / CREW MFD (CONSTANT ACROSS OPERATOR MODES) -->
+            <include
+                android:id="@+id/tlCopilotMfd"
+                layout="@layout/panel_mfd_copilot_tl"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <!-- TOP-LEFT STATE D: GUNNER MFD (CONSTANT ACROSS OPERATOR MODES) -->
+            <include
+                android:id="@+id/tlGunnerMfd"
+                layout="@layout/panel_mfd_gunner_tl"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
         </FrameLayout>
 
         <!-- TOP-RIGHT 60%: OPERATOR-MODE SPECIFIC DATA OR EXPANDED ON-FOOT STATS -->
@@ -1008,6 +1022,20 @@
                     <TextView android:id="@+id/pillRefuelDoorOpen" style="@style/MfdPillTall" android:text="DOOR OPEN" />
                 </LinearLayout>
             </LinearLayout>
+
+            <!-- TOP-RIGHT PANEL 8: COPILOT TACTICAL & DIAGNOSTICS (CONSTANT ACROSS OPERATOR MODES) -->
+            <include
+                android:id="@+id/trCopilotTactical"
+                layout="@layout/panel_mfd_copilot_tr"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <!-- TOP-RIGHT PANEL 9: GUNNER DEFENSE & THREATS (CONSTANT ACROSS OPERATOR MODES) -->
+            <include
+                android:id="@+id/trGunnerDefense"
+                layout="@layout/panel_mfd_gunner_tr"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
         </FrameLayout>
     </LinearLayout>
 

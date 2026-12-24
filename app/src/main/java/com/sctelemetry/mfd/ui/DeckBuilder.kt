@@ -23,6 +23,8 @@ object DeckBuilder {
         "SCAN" to "demo_mode_scan",
         "MINE" to "demo_mode_mining",
         "SALV" to "demo_mode_salvage",
+        "COPLT" to "demo_mode_copilot",
+        "GUNNR" to "demo_mode_gunner",
         "ROVER" to "demo_mode_ground",
         "GRAV" to "demo_mode_gravlev",
         "FOOT" to "demo_mode_on_foot",

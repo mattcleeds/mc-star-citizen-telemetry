@@ -668,6 +668,119 @@ body {
   color: var(--text-primary);
 }
 
+/* Copilot & Gunner Seat MFDs */
+.copilot-metrics-row {
+  display: grid;
+  grid-template-columns: 1.15fr 0.88fr 1.02fr 0.95fr;
+  gap: 5px;
+  margin-bottom: 4px;
+}
+
+.copilot-speed {
+  font-size: 18px;
+  color: var(--cyan);
+}
+
+.copilot-qt-box {
+  margin-top: 5px;
+  background: #0A1520;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 5px 8px;
+}
+
+.copilot-qt-dest {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.copilot-qt-progress {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+
+.gunner-status-box {
+  background: #0A1520;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 7px 9px;
+}
+
+.gunner-seat-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--cyan);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gunner-ready-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gunner-ready-count {
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--green);
+  white-space: nowrap;
+}
+
+.gunner-preset {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gunner-weapons-box {
+  flex: 1;
+  min-height: 0;
+  margin-top: 6px;
+  margin-bottom: 2px;
+  background: #0A1520;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+}
+
+.gunner-weapons-list {
+  flex: 1;
+  min-height: 0;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--text-primary);
+  white-space: pre-line;
+  overflow: hidden;
+}
+
+.gunner-host-sub {
+  margin-top: 3px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Bottom Full-Width Panel */
 .mfd-bottom-panel {
   flex: 0.68;

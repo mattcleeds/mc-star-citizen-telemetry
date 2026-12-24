@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:visibility="gone">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingBottom="3dp">
+
+        <TextView
+            android:id="@+id/tvGunnerTlHeader"
+            style="@style/MfdPanelHeader"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:paddingBottom="0dp"
+            android:text="TURRET • WEAPONS &amp; OPTICS" />
+
+        <TextView
+            android:id="@+id/tvGunnerOpBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_pill_warn"
+            android:fontFamily="monospace"
+            android:paddingStart="6dp"
+            android:paddingTop="1dp"
+            android:paddingEnd="6dp"
+            android:paddingBottom="1dp"
+            android:text="OP: TURRET"
+            android:textColor="@color/mfd_amber"
+            android:textSize="9.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Turret Station & Readiness Summary -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_pill_off"
+        android:orientation="vertical"
+        android:padding="7dp">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView
+                android:id="@+id/tvGunnerSeatName"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:text="TURRET STATION"
+                android:textColor="@color/mfd_cyan"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvGunnerFiringBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill_nominal"
+                android:fontFamily="monospace"
+                android:paddingStart="6dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="2dp"
+                android:text="ARMED"
+                android:textColor="@color/mfd_green"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="bottom" android:orientation="horizontal">
+            <TextView
+                android:id="@+id/tvGunnerReadyCount"
+                style="@style/MfdMetricValue"
+                android:layout_width="wrap_content"
+                android:text="0 / 0 READY"
+                android:textColor="@color/mfd_green"
+                android:textSize="18sp" />
+
+            <TextView
+                android:id="@+id/tvGunnerPreset"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:gravity="end"
+                android:maxLines="1"
+                android:text="PRESET: ---"
+                android:textColor="@color/mfd_text_secondary"
+                android:textSize="10.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Turret Weapons List -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="5dp"
+        android:layout_marginBottom="4dp"
+        android:layout_weight="1"
+        android:background="@drawable/bg_pill_off"
+        android:orientation="vertical"
+        android:padding="7dp">
+
+        <TextView style="@style/MfdMetricLabel" android:text="TURRET HARDPOINTS" android:textSize="10sp" android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvGunnerWeaponsList"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="3dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="monospace"
+            android:lineSpacingExtra="2dp"
+            android:maxLines="6"
+            android:text="Weapons telemetry inactive"
+            android:textColor="@color/mfd_text_primary"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Gunner Targeting & Canopy Optics -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <TextView android:id="@+id/pillGunnerLamp" style="@style/MfdPillTall" android:text="LAMP" android:textSize="10.5sp" />
+        <TextView android:id="@+id/pillGunnerStagger" style="@style/MfdPillTall" android:text="STAGGER" android:textSize="10.5sp" />
+        <TextView android:id="@+id/pillGunnerGimbal" style="@style/MfdPillTall" android:text="GIMBAL" android:textSize="10.5sp" />
+        <TextView android:id="@+id/pillGunnerLagPip" style="@style/MfdPillTall" android:text="LAG PIP" android:textSize="10.5sp" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <TextView android:id="@+id/pillGunnerSinglePip" style="@style/MfdPillTall" android:text="1-PIP" android:textSize="10.5sp" />
+        <TextView android:id="@+id/pillGunnerFadePip" style="@style/MfdPillTall" android:text="FADE PIP" android:textSize="10.5sp" />
+        <TextView android:id="@+id/pillGunnerPrecLines" style="@style/MfdPillTall" android:text="PREC LN" android:textSize="10.5sp" />
+        <TextView android:id="@+id/pillGunnerMagUi" style="@style/MfdPillTall" android:text="MAG UI" android:textSize="10.5sp" />
+    </LinearLayout>
+</LinearLayout>

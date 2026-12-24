@@ -97,7 +97,7 @@ function publicConfigView(cfg) {
 }
 
 function createBridgeServer(options = {}) {
-  const webPort = options.webPort || Number(process.env.PORT) || 8080;
+  const webPort = options.webPort !== undefined ? options.webPort : (Number(process.env.PORT) || 8080);
   let config = loadConfig();
 
   if (options.scHost) config.scHost = options.scHost;

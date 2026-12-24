@@ -162,6 +162,109 @@
               <span id="pillMfdLamp" class="pill pill-tall pill-off">LAMP</span>
             </div>
           </div>
+
+          <!-- STATE C: COPILOT / CREW MFD (CONSTANT ACROSS OPERATOR MODES) -->
+          <div id="tlCopilotMfd" class="subpanel hidden">
+            <div class="row-header">
+              <div id="tvCopilotTlHeader" class="panel-header">SHIP • COPILOT</div>
+              <span id="tvCopilotOpBadge" class="pill pill-cyan badge-sm">OP: STANDBY</span>
+            </div>
+
+            <div class="copilot-metrics-row">
+              <div class="flight-metric-col">
+                <span class="metric-label">SPEED</span>
+                <span id="tvCopilotSpeed" class="metric-value copilot-speed">--- m/s</span>
+                <span id="tvCopilotVsi" class="metric-sub">VSI ---</span>
+              </div>
+              <div class="flight-metric-col">
+                <span class="metric-label">HDG / G</span>
+                <span id="tvCopilotHeading" class="metric-value">---°</span>
+                <span id="tvCopilotGForce" class="metric-sub">--- G</span>
+              </div>
+              <div class="flight-metric-col">
+                <span class="metric-label">ALT / RDR</span>
+                <span id="tvCopilotAlt" class="metric-value">---</span>
+                <span id="tvCopilotRadarAlt" class="metric-sub">RDR ---</span>
+              </div>
+              <div class="flight-metric-col">
+                <span class="metric-label">MASTER</span>
+                <span id="tvCopilotMasterMode" class="metric-value" style="color: var(--amber)">---</span>
+                <span id="tvCopilotSeatName" class="metric-sub">COPILOT</span>
+              </div>
+            </div>
+
+            <div id="barCopilotH2" class="gauge-bar compact"><div class="gauge-fill"></div><div class="gauge-fill-edge"></div><span class="gauge-label">H2 FUEL</span><span class="gauge-value">---</span></div>
+            <div id="barCopilotQt" class="gauge-bar compact"><div class="gauge-fill"></div><div class="gauge-fill-edge"></div><span class="gauge-label">QT FUEL</span><span class="gauge-value">---</span></div>
+
+            <div class="copilot-qt-box">
+              <div class="row-header" style="margin-bottom: 2px">
+                <span class="metric-label">QUANTUM DRIVE</span>
+                <span id="tvCopilotQtState" class="pill pill-off strip-pill">READY</span>
+              </div>
+              <div id="tvCopilotQtDest" class="copilot-qt-dest">DEST: NO TARGET</div>
+              <div id="tvCopilotQtProgress" class="copilot-qt-progress">SPL 0% • CAL 0%</div>
+            </div>
+
+            <div class="spacer-flex"></div>
+
+            <span class="metric-label" style="margin-bottom: 1px">POWER BUSES &amp; ACCESS</span>
+            <div class="pill-row">
+              <span id="pillCopilotPwrPlant" class="pill pill-std pill-off">PWR</span>
+              <span id="pillCopilotPwrEng" class="pill pill-std pill-off">ENG</span>
+              <span id="pillCopilotPwrWpn" class="pill pill-std pill-off">WPN</span>
+              <span id="pillCopilotPwrCool" class="pill pill-std pill-off">COOL</span>
+              <span id="pillCopilotPwrSens" class="pill pill-std pill-off">SENS</span>
+            </div>
+            <div class="pill-row">
+              <span id="pillCopilotPwrShdGen" class="pill pill-std pill-off">SHD GEN</span>
+              <span id="pillCopilotPwrShdEmt" class="pill pill-std pill-off">SHD EMT</span>
+              <span id="pillCopilotPwrLife" class="pill pill-std pill-off">LIFE SUP</span>
+              <span id="pillCopilotPwrGrav" class="pill pill-std pill-off">GRAV GEN</span>
+            </div>
+            <div class="pill-row">
+              <span id="pillCopilotGear" class="pill pill-std pill-off">GEAR ---</span>
+              <span id="pillCopilotDoors" class="pill pill-std pill-off">DOORS ---</span>
+              <span id="pillCopilotLocks" class="pill pill-std pill-off">LOCKS ---</span>
+              <span id="pillCopilotLights" class="pill pill-std pill-off">LIGHTS</span>
+            </div>
+          </div>
+
+          <!-- STATE D: GUNNER MFD (CONSTANT ACROSS OPERATOR MODES) -->
+          <div id="tlGunnerMfd" class="subpanel hidden">
+            <div class="row-header">
+              <div id="tvGunnerTlHeader" class="panel-header">TURRET • WEAPONS &amp; OPTICS</div>
+              <span id="tvGunnerOpBadge" class="pill pill-amber badge-sm">OP: TURRET</span>
+            </div>
+
+            <div class="gunner-status-box">
+              <div class="row-header" style="margin-bottom: 4px">
+                <span id="tvGunnerSeatName" class="gunner-seat-name">MANNED TURRET</span>
+                <span id="tvGunnerFiringBadge" class="pill pill-green strip-pill">ARMED</span>
+              </div>
+              <div class="gunner-ready-row">
+                <span id="tvGunnerReadyCount" class="gunner-ready-count">0 / 0 READY</span>
+                <span id="tvGunnerPreset" class="gunner-preset">PRESET: ---</span>
+              </div>
+            </div>
+
+            <div class="gunner-weapons-box">
+              <span class="metric-label">TURRET HARDPOINTS</span>
+              <div id="tvGunnerWeaponsList" class="gunner-weapons-list">Weapons telemetry inactive</div>
+            </div>
+
+            <div class="pill-row">
+              <span id="pillGunnerLamp" class="pill pill-tall pill-off">LAMP</span>
+              <span id="pillGunnerStagger" class="pill pill-tall pill-off">STAGGER</span>
+              <span id="pillGunnerGimbal" class="pill pill-tall pill-off">GIMBAL</span>
+              <span id="pillGunnerLagPip" class="pill pill-tall pill-off">LAG PIP</span>
+            </div>
+            <div class="pill-row">
+              <span id="pillGunnerSinglePip" class="pill pill-tall pill-off">1-PIP</span>
+              <span id="pillGunnerFadePip" class="pill pill-tall pill-off">FADE PIP</span>
+              <span id="pillGunnerPrecLines" class="pill pill-tall pill-off">PREC LN</span>
+              <span id="pillGunnerMagUi" class="pill pill-tall pill-off">MAG UI</span>
+            </div>
+          </div>
         </div>
 
         <!-- TOP-RIGHT (60%): OPERATOR-MODE SPECIFIC PANELS -->
@@ -424,6 +527,93 @@
               <span id="pillRefuelProx" class="pill pill-tall pill-off">PROX AST</span>
               <span id="pillRefuelInAir" class="pill pill-tall pill-off">IN AIR</span>
               <span id="pillRefuelDoorOpen" class="pill pill-tall pill-off">DOOR OPEN</span>
+            </div>
+          </div>
+
+          <!-- PANEL 8: COPILOT TACTICAL & DIAGNOSTICS (CONSTANT ACROSS OPERATOR MODES) -->
+          <div id="trCopilotTactical" class="subpanel hidden">
+            <div class="row-header">
+              <div id="tvCopilotTrHeader" class="panel-header">COPILOT • SHIELDS, SYSTEMS &amp; ALERTS</div>
+              <span id="tvCopilotCountermeasures" style="font-size: 11px; font-weight: 700; color: var(--amber)">D:-- N:--</span>
+            </div>
+            <div class="tr-body-split">
+              <div class="shield-wrap-full"><canvas id="shieldHullCopilot" class="shield-canvas"></canvas></div>
+              <div class="tr-info-col">
+                <div id="tvCopilotShieldSummary" class="weapons-summary">SHD ---   HULL ---</div>
+                <div id="tvCopilotPresetOrSeat" class="weapons-preset">SEAT: COPILOT</div>
+                <div class="pill-row">
+                  <span id="pillCopilotCoupled" class="pill pill-std pill-off">CPLD</span>
+                  <span id="pillCopilotVtol" class="pill pill-std pill-off">VTOL</span>
+                  <span id="pillCopilotBoost" class="pill pill-std pill-off">BST ---</span>
+                  <span id="pillCopilotLamp" class="pill pill-std pill-off">LAMP</span>
+                </div>
+                <div id="tvCopilotWeaponsOrSystems" class="weapons-list">Ship systems nominal</div>
+              </div>
+            </div>
+            <div class="pill-row">
+              <span id="annCopilotPwr" class="pill pill-tall pill-off">PWR</span>
+              <span id="annCopilotWpn" class="pill pill-tall pill-off">WPN</span>
+              <span id="annCopilotThr" class="pill pill-tall pill-off">THR</span>
+              <span id="annCopilotShld" class="pill pill-tall pill-off">SHLD</span>
+              <span id="annCopilotCool" class="pill pill-tall pill-off">COOL</span>
+            </div>
+            <div class="pill-row">
+              <span id="annCopilotQdrv" class="pill pill-tall pill-off">QDRV</span>
+              <span id="annCopilotRadr" class="pill pill-tall pill-off">RADR</span>
+              <span id="annCopilotProx" class="pill pill-tall pill-off">PROX</span>
+              <span id="annCopilotHit" class="pill pill-tall pill-off">HIT</span>
+              <span id="annCopilotMisl" class="pill pill-tall pill-off">MISL</span>
+              <span id="annCopilotInAir" class="pill pill-tall pill-off">IN AIR</span>
+              <span id="annCopilotDoorOpen" class="pill pill-tall pill-off">DOOR OPEN</span>
+            </div>
+          </div>
+
+          <!-- PANEL 9: GUNNER DEFENSE & THREATS (CONSTANT ACROSS OPERATOR MODES) -->
+          <div id="trGunnerDefense" class="subpanel hidden">
+            <div class="row-header">
+              <div id="tvGunnerTrHeader" class="panel-header">GUNNER • SHIP DEFENSE &amp; THREATS</div>
+              <div style="display: flex; align-items: center; gap: 6px">
+                <span id="tvGunnerCountermeasures" style="font-size: 11px; font-weight: 700; color: var(--amber)">D:-- N:--</span>
+                <span id="tvGunnerMasterMode" class="pill pill-cyan badge-sm">SCM</span>
+              </div>
+            </div>
+            <div class="tr-body-split">
+              <div class="shield-wrap-full"><canvas id="shieldHullGunner" class="shield-canvas"></canvas></div>
+              <div class="tr-info-col stacked-info-box">
+                <span class="metric-label">SHIELD / HULL INTEGRITY</span>
+                <div class="stacked-line">
+                  <span id="tvGunnerShieldPct" class="stacked-main" style="color: var(--cyan)">SHD ---</span>
+                  <span id="tvGunnerHullPct" class="stacked-side" style="color: var(--green); font-size: 14px">HULL ---</span>
+                </div>
+                <div class="stacked-divider"></div>
+                <span class="metric-label">THREAT &amp; CANOPY OPTICS</span>
+                <div class="stacked-line">
+                  <span id="tvGunnerThreatStatus" class="stacked-main" style="color: var(--green)">ALL CLEAR</span>
+                  <span id="tvGunnerLampStatus" class="stacked-side">LAMP OFF</span>
+                </div>
+                <div class="stacked-divider"></div>
+                <span class="metric-label">HOST SHIP MOTION</span>
+                <div class="stacked-line">
+                  <span id="tvGunnerHostSpeed" class="stacked-main">--- m/s</span>
+                  <span id="tvGunnerHostHeading" class="stacked-side">HDG ---°</span>
+                </div>
+                <div id="tvGunnerHostGForce" class="gunner-host-sub">--- G  •  RDR ---</div>
+              </div>
+            </div>
+            <div class="pill-row">
+              <span id="annGunnerWpn" class="pill pill-tall pill-off">WPN</span>
+              <span id="annGunnerShld" class="pill pill-tall pill-off">SHLD</span>
+              <span id="annGunnerPwr" class="pill pill-tall pill-off">PWR</span>
+              <span id="annGunnerCool" class="pill pill-tall pill-off">COOL</span>
+              <span id="annGunnerRadr" class="pill pill-tall pill-off">RADR</span>
+            </div>
+            <div class="pill-row">
+              <span id="annGunnerHit" class="pill pill-tall pill-off">HIT</span>
+              <span id="annGunnerMisl" class="pill pill-tall pill-off">MISL</span>
+              <span id="annGunnerProx" class="pill pill-tall pill-off">PROX</span>
+              <span id="annGunnerThr" class="pill pill-tall pill-off">THR</span>
+              <span id="annGunnerInAir" class="pill pill-tall pill-off">IN AIR</span>
+              <span id="annGunnerDoorOpen" class="pill pill-tall pill-off">DOOR OPEN</span>
             </div>
           </div>
         </div>

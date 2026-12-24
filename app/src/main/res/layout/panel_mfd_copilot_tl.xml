@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:visibility="gone">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingBottom="3dp">
+
+        <TextView
+            android:id="@+id/tvCopilotTlHeader"
+            style="@style/MfdPanelHeader"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:paddingBottom="0dp"
+            android:text="SHIP • COPILOT" />
+
+        <TextView
+            android:id="@+id/tvCopilotOpBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_pill_on"
+            android:fontFamily="monospace"
+            android:paddingStart="6dp"
+            android:paddingTop="1dp"
+            android:paddingEnd="6dp"
+            android:paddingBottom="1dp"
+            android:text="OP: STANDBY"
+            android:textColor="@color/mfd_cyan"
+            android:textSize="9.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Flight & Mode Awareness -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
+
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.15" android:orientation="vertical" android:paddingEnd="4dp">
+            <TextView style="@style/MfdMetricLabel" android:text="SPEED" android:textSize="10sp" />
+            <TextView android:id="@+id/tvCopilotSpeed" style="@style/MfdMetricValue" android:ellipsize="end" android:maxLines="1" android:text="--- m/s" android:textColor="@color/mfd_cyan" android:textSize="17sp" />
+            <TextView android:id="@+id/tvCopilotVsi" style="@style/MfdMetricLabel" android:ellipsize="end" android:maxLines="1" android:text="VSI ---" android:textSize="10sp" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="0.88" android:orientation="vertical" android:paddingEnd="4dp">
+            <TextView style="@style/MfdMetricLabel" android:text="HDG / G" android:textSize="10sp" />
+            <TextView android:id="@+id/tvCopilotHeading" style="@style/MfdMetricValue" android:ellipsize="end" android:maxLines="1" android:text="---°" android:textSize="16sp" />
+            <TextView android:id="@+id/tvCopilotGForce" style="@style/MfdMetricLabel" android:ellipsize="end" android:maxLines="1" android:text="--- G" android:textSize="10sp" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.02" android:orientation="vertical" android:paddingEnd="4dp">
+            <TextView style="@style/MfdMetricLabel" android:text="ALT / RDR" android:textSize="10sp" />
+            <TextView android:id="@+id/tvCopilotAlt" style="@style/MfdMetricValue" android:ellipsize="end" android:maxLines="1" android:text="---" android:textSize="15sp" />
+            <TextView android:id="@+id/tvCopilotRadarAlt" style="@style/MfdMetricLabel" android:ellipsize="end" android:maxLines="1" android:text="RDR ---" android:textSize="10sp" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="0.95" android:orientation="vertical">
+            <TextView style="@style/MfdMetricLabel" android:text="MASTER" android:textSize="10sp" />
+            <TextView android:id="@+id/tvCopilotMasterMode" style="@style/MfdMetricValue" android:ellipsize="end" android:maxLines="1" android:text="---" android:textColor="@color/mfd_amber" android:textSize="15sp" />
+            <TextView android:id="@+id/tvCopilotSeatName" style="@style/MfdMetricLabel" android:ellipsize="end" android:maxLines="1" android:text="COPILOT" android:textSize="10sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <com.sctelemetry.mfd.ui.GaugeBarView android:id="@+id/barCopilotH2" android:layout_width="match_parent" android:layout_height="27dp" android:layout_marginTop="5dp" />
+    <com.sctelemetry.mfd.ui.GaugeBarView android:id="@+id/barCopilotQt" android:layout_width="match_parent" android:layout_height="27dp" android:layout_marginTop="3dp" />
+
+    <!-- Compact Quantum Drive Status -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:background="@drawable/bg_pill_off"
+        android:orientation="vertical"
+        android:paddingStart="7dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="7dp"
+        android:paddingBottom="4dp">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView style="@style/MfdMetricLabel" android:layout_width="0dp" android:layout_weight="1" android:text="QUANTUM DRIVE" android:textSize="9.5sp" android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvCopilotQtState"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill_off"
+                android:fontFamily="monospace"
+                android:paddingStart="5dp"
+                android:paddingTop="1dp"
+                android:paddingEnd="5dp"
+                android:paddingBottom="1dp"
+                android:text="READY"
+                android:textColor="@color/mfd_text_muted"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvCopilotQtDest"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:ellipsize="end"
+            android:fontFamily="monospace"
+            android:maxLines="1"
+            android:text="DEST: NO TARGET"
+            android:textColor="@color/mfd_text_primary"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvCopilotQtProgress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="monospace"
+            android:maxLines="1"
+            android:text="SPOOL 0% • CAL 0%"
+            android:textColor="@color/mfd_text_secondary"
+            android:textSize="10sp" />
+    </LinearLayout>
+
+    <View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+
+    <TextView style="@style/MfdMetricLabel" android:layout_marginBottom="1dp" android:text="POWER BUSES &amp; ACCESS" android:textSize="9.5sp" android:textStyle="bold" />
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <TextView android:id="@+id/pillCopilotPwrPlant" style="@style/MfdPill" android:minHeight="24dp" android:text="PWR" />
+        <TextView android:id="@+id/pillCopilotPwrEng" style="@style/MfdPill" android:minHeight="24dp" android:text="ENG" />
+        <TextView android:id="@+id/pillCopilotPwrWpn" style="@style/MfdPill" android:minHeight="24dp" android:text="WPN" />
+        <TextView android:id="@+id/pillCopilotPwrCool" style="@style/MfdPill" android:minHeight="24dp" android:text="COOL" />
+        <TextView android:id="@+id/pillCopilotPwrSens" style="@style/MfdPill" android:minHeight="24dp" android:text="SENS" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <TextView android:id="@+id/pillCopilotPwrShdGen" style="@style/MfdPill" android:minHeight="24dp" android:text="SHD GEN" />
+        <TextView android:id="@+id/pillCopilotPwrShdEmt" style="@style/MfdPill" android:minHeight="24dp" android:text="SHD EMT" />
+        <TextView android:id="@+id/pillCopilotPwrLife" style="@style/MfdPill" android:minHeight="24dp" android:text="LIFE SUP" />
+        <TextView android:id="@+id/pillCopilotPwrGrav" style="@style/MfdPill" android:minHeight="24dp" android:text="GRAV GEN" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <TextView android:id="@+id/pillCopilotGear" style="@style/MfdPill" android:minHeight="24dp" android:text="GEAR ---" />
+        <TextView android:id="@+id/pillCopilotDoors" style="@style/MfdPill" android:minHeight="24dp" android:text="DOORS ---" />
+        <TextView android:id="@+id/pillCopilotLocks" style="@style/MfdPill" android:minHeight="24dp" android:text="LOCKS ---" />
+        <TextView android:id="@+id/pillCopilotLights" style="@style/MfdPill" android:minHeight="24dp" android:text="LIGHTS" />
+    </LinearLayout>
+</LinearLayout>
