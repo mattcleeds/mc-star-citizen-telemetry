@@ -122,6 +122,21 @@ jobs:
           npm --prefix web-bridge ci
           npm --prefix web-bridge test
 
+      - name: Restore persistent Android debug keystore (keeps APK signature stable across releases)
+        shell: pwsh
+        env:
+          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if (-not [string]::IsNullOrWhiteSpace($env:ANDROID_DEBUG_KEYSTORE_BASE64)) {
+            $androidDir = Join-Path $env:USERPROFILE ".android"
+            New-Item -ItemType Directory -Path $androidDir -Force | Out-Null
+            $keystorePath = Join-Path $androidDir "debug.keystore"
+            [System.IO.File]::WriteAllBytes($keystorePath, [Convert]::FromBase64String($env:ANDROID_DEBUG_KEYSTORE_BASE64.Trim()))
+            Write-Host "Restored persistent Android debug keystore for in-place APK upgrades."
+          } else {
+            Write-Host "ANDROID_DEBUG_KEYSTORE_BASE64 secret not configured — using ephemeral Gradle debug keystore."
+          }
+
       - name: Run Android unit tests & build debug APK
         shell: pwsh
         run: |

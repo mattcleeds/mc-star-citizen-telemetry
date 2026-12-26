@@ -9,7 +9,7 @@ const WebSocket = require('ws');
 const { DemoTelemetrySimulator } = require('../lib/demo-simulator');
 const { createBridgeServer } = require('../server');
 const { resolveAppVersion } = require('../lib/version');
-const { isTabletUpdateNeeded } = require('../lib/usb-sync');
+const { isTabletUpdateNeeded, isSignatureMismatchError } = require('../lib/usb-sync');
 const { compareSemver, createUpdateChecker } = require('../lib/update-checker');
 const { generateQrSvg, encodeQrMatrix } = require('../lib/qr-svg');
 const { SITUATIONS, generateControlsChecklistMarkdown } = require('../export-controls');
@@ -340,6 +340,10 @@ test('isTabletUpdateNeeded compares installed USB tablet version against bundled
   assert.equal(isTabletUpdateNeeded({ authorized: true, installed: true, versionName: '1.1.5', versionCode: 10105 }, target), false);
   assert.equal(isTabletUpdateNeeded({ authorized: true, installed: true, versionName: '1.2.0', versionCode: 10200 }, target), false);
   assert.equal(isTabletUpdateNeeded({ authorized: true, installed: true, versionName: '1.0.0', versionCode: 10000 }, null), false);
+
+  assert.equal(isSignatureMismatchError({ stdout: 'Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]', stderr: '' }), true);
+  assert.equal(isSignatureMismatchError({ stdout: '', stderr: 'INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES' }), true);
+  assert.equal(isSignatureMismatchError({ stdout: 'Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]', stderr: '' }), false);
 });
 
 test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls layout live sync, and demo streaming', async () => {
@@ -386,6 +390,7 @@ test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls lay
     assert.ok(bridgeHtml.includes('id="helpModal"'));
     assert.ok(bridgeHtml.includes('id="updateBanner"'));
     assert.ok(bridgeHtml.includes('id="btnUpdateUsbTablets"'));
+    assert.ok(bridgeHtml.includes('id="btnRestartAdb"'));
     assert.ok(bridgeHtml.includes('id="usbTargetApkBadge"'));
 
     // Tablet launch handshake (/api/tablet-hello) version comparison
@@ -421,13 +426,18 @@ test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls lay
     assert.equal(updateInfo.installerName, 'SC-Telemetry-MFD-Bridge-Setup-v9.9.9.exe');
 
     // Security checks: block cross-origin CSRF, cross-origin WebSocket hijack, and path traversal
-    const [csrfRes, usbUpdateCsrfRes, helloCsrfRes, traversalRes] = await Promise.all([
+    const [csrfRes, usbUpdateCsrfRes, restartAdbCsrfRes, helloCsrfRes, traversalRes] = await Promise.all([
       fetch(`http://127.0.0.1:${port}/api/controls-layout`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
         body: JSON.stringify({ situations: {} })
       }),
       fetch(`http://127.0.0.1:${port}/api/usb/update`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+        body: JSON.stringify({})
+      }),
+      fetch(`http://127.0.0.1:${port}/api/usb/restart-adb`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
         body: JSON.stringify({})
@@ -441,6 +451,7 @@ test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls lay
     ]);
     assert.equal(csrfRes.status, 403);
     assert.equal(usbUpdateCsrfRes.status, 403);
+    assert.equal(restartAdbCsrfRes.status, 403);
     assert.equal(helloCsrfRes.status, 403);
     assert.equal(traversalRes.status, 404);
 
