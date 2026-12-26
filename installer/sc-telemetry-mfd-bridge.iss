@@ -22,6 +22,7 @@ AppVerName={#AppName} v{#AppVersion}
 AppPublisher={#AppPublisher}
 AppPublisherURL={#AppURL}
 AppSupportURL={#AppURL}
+AppUpdatesURL={#AppURL}/releases
 DefaultDirName={localappdata}\Programs\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
@@ -37,7 +38,13 @@ ArchitecturesInstallIn64BitMode=x64compatible
 VersionInfoVersion={#AppVersion}.0
 VersionInfoProductName={#AppName}
 VersionInfoDescription=Star Citizen Telemetry MFD Web Bridge & Controls Editor
+Uninstallable=yes
+CreateUninstallRegKey=yes
 UninstallDisplayName={#AppName}
+UninstallDisplayIcon={app}\node.exe
+CloseApplications=yes
+CloseApplicationsFilter=*.exe,*.dll
+RestartApplications=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -58,3 +65,67 @@ Name: "{userstartup}\{#AppName}"; Filename: "{app}\node.exe"; Parameters: """{ap
 
 [Run]
 Filename: "{app}\node.exe"; Parameters: """{app}\launch-gui.js"""; WorkingDir: "{app}"; Description: "Launch {#AppName} Control Center now"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "{app}\adb\adb.exe"; Parameters: "kill-server"; WorkingDir: "{app}\adb"; Flags: runhidden skipifdoesntexist; RunOnceId: "StopBundledAdb"
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}"
+
+[Code]
+procedure StopRunningBridge(const AppDir: String);
+var
+  Http: Variant;
+  AdbExe: String;
+  ResultCode: Integer;
+begin
+  { Ask a running Bridge on localhost:8080 to shut down cleanly via loopback API }
+  try
+    Http := CreateOleObject('WinHttp.WinHttpRequest.5.1');
+    Http.SetTimeouts(500, 500, 1000, 1000);
+    Http.Open('POST', 'http://127.0.0.1:8080/api/shutdown', False);
+    Http.Send('');
+    Sleep(500);
+  except
+    { Bridge is not running; nothing to stop }
+  end;
+
+  { Stop bundled ADB daemon if present so adb.exe / DLLs are unlocked for clean upgrade or uninstall }
+  AdbExe := AddBackslash(AppDir) + 'adb\adb.exe';
+  if FileExists(AdbExe) then
+  begin
+    Exec(AdbExe, 'kill-server', ExtractFileDir(AdbExe), SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Sleep(250);
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  StopRunningBridge(ExpandConstant('{app}'));
+  Result := '';
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  DataDir: String;
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    StopRunningBridge(ExpandConstant('{app}'));
+  end
+  else if CurUninstallStep = usPostUninstall then
+  begin
+    DataDir := ExpandConstant('{userappdata}\SC Telemetry MFD');
+    if DirExists(DataDir) and (not UninstallSilent) then
+    begin
+      if MsgBox(
+        'Do you also want to remove your saved Star Citizen Bridge settings and custom Controls layouts?' + #13#10 + #13#10 + DataDir,
+        mbConfirmation,
+        MB_YESNO or MB_DEFBUTTON2
+      ) = IDYES then
+      begin
+        DelTree(DataDir, True, True, True);
+      end;
+    end;
+  end;
+end;
