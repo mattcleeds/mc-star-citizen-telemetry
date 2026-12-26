@@ -202,6 +202,23 @@ function isLoopbackAddress(remoteAddress) {
   return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
 }
 
+function isSameOriginRequest(req) {
+  const origin = req.headers && req.headers.origin;
+  if (!origin) return true; // Non-browser clients (curl, native apps, tests)
+  const host = req.headers && req.headers.host;
+  if (!host) return false;
+  try {
+    return new URL(origin).host.toLowerCase() === String(host).toLowerCase();
+  } catch (_) {
+    return false;
+  }
+}
+
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer'
+};
+
 function getLanAddresses() {
   const nets = os.networkInterfaces();
   const ips = [];
@@ -267,7 +284,7 @@ function createBridgeServer(options = {}) {
     const pathname = decodeURIComponent(reqUrl.pathname);
 
     if (pathname === '/api/health') {
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({
         ok: true,
         version: appVersion.version,
@@ -283,13 +300,14 @@ function createBridgeServer(options = {}) {
 
     if (pathname === '/api/bridge-info' && req.method === 'GET') {
       const actualPort = server.address() ? server.address().port : webPort;
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+      const localCaller = isLoopbackAddress(req.socket && req.socket.remoteAddress);
+      res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
       res.end(JSON.stringify({
         version: appVersion,
         port: actualPort,
         localUrl: `http://127.0.0.1:${actualPort}`,
         lanEndpoints: buildLanEndpoints(),
-        dataDir,
+        dataDir: localCaller ? dataDir : '',
         status: bridge.status,
         config: publicConfigView(config),
         actions: bridge.actionsState,
@@ -305,39 +323,54 @@ function createBridgeServer(options = {}) {
     if (pathname === '/api/update-check' && req.method === 'GET') {
       const force = reqUrl.searchParams.get('force') === '1' || reqUrl.searchParams.get('force') === 'true';
       const info = await updateChecker.check(force);
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
       res.end(JSON.stringify(info));
       return;
     }
 
     if (pathname === '/api/controls-layout' && req.method === 'GET') {
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
       res.end(JSON.stringify(controlsLayout));
       return;
     }
 
     if (pathname === '/api/controls-layout' && (req.method === 'PUT' || req.method === 'POST')) {
+      if (!isSameOriginRequest(req)) {
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'Cross-origin layout updates are blocked.' }));
+        return;
+      }
       try {
         const body = await readJsonBody(req);
         controlsLayout = saveControlsLayout(controlsLayoutPath, body);
         broadcast({ type: 'controlsLayout', data: controlsLayout });
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ ok: true, layout: controlsLayout }));
       } catch (err) {
-        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.writeHead(400, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ ok: false, error: err.message }));
       }
       return;
     }
 
     if (pathname === '/api/usb/devices' && req.method === 'GET') {
+      if (!isLoopbackAddress(req.socket && req.socket.remoteAddress)) {
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ adbAvailable: false, error: 'USB management is only allowed from the local PC.', devices: [] }));
+        return;
+      }
       const info = await listUsbDevices(BRIDGE_DIR);
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
       res.end(JSON.stringify(info));
       return;
     }
 
     if (pathname === '/api/usb/sync' && req.method === 'POST') {
+      if (!isLoopbackAddress(req.socket && req.socket.remoteAddress) || !isSameOriginRequest(req)) {
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'USB sync is only allowed from the local PC Bridge GUI.' }));
+        return;
+      }
       try {
         const body = await readJsonBody(req);
         if (body && body.layout && typeof body.layout === 'object') {
@@ -351,22 +384,22 @@ function createBridgeServer(options = {}) {
           layoutFilePath: controlsLayoutPath,
           port: config.scPort || 2942
         });
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ ...syncResult, layoutUpdatedAt: controlsLayout.updatedAt }));
       } catch (err) {
-        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.writeHead(500, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ ok: false, error: err.message }));
       }
       return;
     }
 
     if (pathname === '/api/shutdown' && req.method === 'POST') {
-      if (!isLoopbackAddress(req.socket && req.socket.remoteAddress)) {
-        res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+      if (!isLoopbackAddress(req.socket && req.socket.remoteAddress) || !isSameOriginRequest(req)) {
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ ok: false, error: 'Shutdown is only allowed from the local PC.' }));
         return;
       }
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ ok: true }));
       setTimeout(async () => {
         await close();
@@ -386,6 +419,7 @@ function createBridgeServer(options = {}) {
       if (fs.existsSync(assetPath)) {
         const cleanJson = fs.readFileSync(assetPath, 'utf8').replace(/^\uFEFF/, '');
         res.writeHead(200, {
+          ...SECURITY_HEADERS,
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': 'public, max-age=86400'
         });
@@ -398,25 +432,30 @@ function createBridgeServer(options = {}) {
     if (pathname === '/') relPath = 'index.html';
     else if (pathname === '/bridge' || pathname === '/bridge/') relPath = 'bridge.html';
     else relPath = pathname.replace(/^\/+/, '');
-    const safePath = path.normalize(relPath).replace(/^(\.\.[/\\])+/, '');
-    const fullPath = path.join(PUBLIC_DIR, safePath);
+    const fullPath = path.resolve(PUBLIC_DIR, relPath);
+    const publicPrefix = PUBLIC_DIR.endsWith(path.sep) ? PUBLIC_DIR : (PUBLIC_DIR + path.sep);
 
-    if (!fullPath.startsWith(PUBLIC_DIR) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    if (!fullPath.startsWith(publicPrefix) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
+      res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not found');
       return;
     }
 
     const ext = path.extname(fullPath).toLowerCase();
     res.writeHead(200, {
+      ...SECURITY_HEADERS,
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
       'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300'
     });
     fs.createReadStream(fullPath).pipe(res);
   });
 
-  // WebSocket server: broadcasts telemetry snapshots + handles connect/demo/trigger commands
-  const wss = new WebSocketServer({ server, path: '/ws' });
+  // WebSocket server: reject cross-origin browser hijack attempts (CSWSH)
+  const wss = new WebSocketServer({
+    server,
+    path: '/ws',
+    verifyClient: (info) => isSameOriginRequest(info.req)
+  });
 
   function broadcast(payload) {
     const raw = JSON.stringify(payload);
@@ -486,10 +525,11 @@ function createBridgeServer(options = {}) {
         case 'connect': {
           const host = String(msg.host || config.scHost || '127.0.0.1').trim();
           const port = Number(msg.port) || config.scPort || 2942;
-          // If the user left passphrase empty in UI while one is already saved on disk, reuse saved passphrase
+          const sameEndpoint = host === config.scHost && port === config.scPort;
+          // Only reuse the saved passphrase if connecting to the exact same host:port (prevents redirect exfiltration)
           const passphrase = (msg.passphrase !== undefined && String(msg.passphrase).trim() !== '')
             ? String(msg.passphrase).trim()
-            : (msg.clearPassphrase ? '' : config.passphrase);
+            : ((msg.clearPassphrase || !sameEndpoint) ? '' : config.passphrase);
           const demoCycleSeconds = Math.min(120, Math.max(2, Number(msg.demoCycleSeconds) || config.demoCycleSeconds));
           const uiFpsCap = Math.min(30, Math.max(5, Number(msg.uiFpsCap) || config.uiFpsCap));
 
@@ -509,9 +549,10 @@ function createBridgeServer(options = {}) {
         case 'saveSettings': {
           const host = String(msg.host || config.scHost || '127.0.0.1').trim();
           const port = Number(msg.port) || config.scPort || 2942;
+          const sameEndpoint = host === config.scHost && port === config.scPort;
           const passphrase = (msg.passphrase !== undefined && String(msg.passphrase).trim() !== '')
             ? String(msg.passphrase).trim()
-            : (msg.clearPassphrase ? '' : config.passphrase);
+            : ((msg.clearPassphrase || !sameEndpoint) ? '' : config.passphrase);
           const demoCycleSeconds = Math.min(120, Math.max(2, Number(msg.demoCycleSeconds) || config.demoCycleSeconds));
           const uiFpsCap = Math.min(30, Math.max(5, Number(msg.uiFpsCap) || config.uiFpsCap));
           config = {

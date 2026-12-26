@@ -39,17 +39,21 @@ function resolveAppVersion(repoRoot) {
   } catch (_) {}
 
   let patch = base.patch;
-  const isShallow = runGit(root, ['rev-parse', '--is-shallow-repository']);
-  if (isShallow === 'false') {
-    // Use --first-parent so each merged PR to main increments patch by exactly +1
-    const countRaw = runGit(root, ['rev-list', '--first-parent', '--count', 'HEAD']);
-    const count = countRaw ? Number.parseInt(countRaw, 10) : NaN;
-    if (Number.isInteger(count) && count > 0) {
-      patch = Math.max(0, count + base.patchOffset);
+  let commit = '';
+  const hasOwnGitRepo = fs.existsSync(path.join(root, '.git'));
+  if (hasOwnGitRepo) {
+    const isShallow = runGit(root, ['rev-parse', '--is-shallow-repository']);
+    if (isShallow === 'false') {
+      // Use --first-parent so each merged PR to main increments patch by exactly +1
+      const countRaw = runGit(root, ['rev-list', '--first-parent', '--count', 'HEAD']);
+      const count = countRaw ? Number.parseInt(countRaw, 10) : NaN;
+      if (Number.isInteger(count) && count > 0) {
+        patch = Math.max(0, count + base.patchOffset);
+      }
     }
+    commit = runGit(root, ['rev-parse', '--short', 'HEAD']) || '';
   }
 
-  const commit = runGit(root, ['rev-parse', '--short', 'HEAD']) || '';
   const version = `${base.major}.${base.minor}.${patch}`;
   const display = `v${version}`;
 

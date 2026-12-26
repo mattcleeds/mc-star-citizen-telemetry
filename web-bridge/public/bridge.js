@@ -1007,18 +1007,28 @@
     if (e.key === 'Escape' && !$('helpModal').classList.contains('hidden')) closeHelpModal();
   });
 
+  function openSafeGitHubUrl(url) {
+    const fallback = 'https://github.com/mattcleeds/mc-star-citizen-telemetry/releases';
+    try {
+      const parsed = new URL(url || fallback);
+      if (parsed.protocol === 'https:' && (parsed.hostname === 'github.com' || parsed.hostname.endsWith('.githubusercontent.com'))) {
+        window.open(parsed.toString(), '_blank', 'noopener,noreferrer');
+        return;
+      }
+    } catch (_) {}
+    window.open(fallback, '_blank', 'noopener,noreferrer');
+  }
+
   $('btnCheckUpdates').addEventListener('click', () => checkForUpdates(true, true));
   $('btnHelpOpenReleases').addEventListener('click', () => {
-    const url = (latestUpdateInfo && latestUpdateInfo.releaseUrl) || 'https://github.com/mattcleeds/mc-star-citizen-telemetry/releases';
-    window.open(url, '_blank');
+    openSafeGitHubUrl(latestUpdateInfo && latestUpdateInfo.releaseUrl);
   });
   $('btnViewRelease').addEventListener('click', () => {
-    const url = (latestUpdateInfo && latestUpdateInfo.releaseUrl) || 'https://github.com/mattcleeds/mc-star-citizen-telemetry/releases';
-    window.open(url, '_blank');
+    openSafeGitHubUrl(latestUpdateInfo && latestUpdateInfo.releaseUrl);
   });
   $('btnDownloadUpdate').addEventListener('click', () => {
     if (latestUpdateInfo && latestUpdateInfo.installerUrl) {
-      window.open(latestUpdateInfo.installerUrl, '_blank');
+      openSafeGitHubUrl(latestUpdateInfo.installerUrl);
     }
   });
   $('btnDismissUpdate').addEventListener('click', () => {
