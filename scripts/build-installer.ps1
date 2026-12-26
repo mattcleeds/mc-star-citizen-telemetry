@@ -63,13 +63,24 @@ Copy-Item -Path (Join-Path $BridgeDir "public") -Destination (Join-Path $StageDi
 Copy-Item -Path (Join-Path $RepoRoot "app\src\main\proto") -Destination (Join-Path $StageDir "proto") -Recurse -Force
 Copy-Item -Path (Join-Path $RepoRoot "app\src\main\assets") -Destination (Join-Path $StageDir "assets") -Recurse -Force
 
-# Stamp resolved version.json into staged app (for non-git installed runtime)
+# Stamp resolved version.json into staged app WITHOUT UTF-8 BOM (for non-git installed runtime)
 $stampedVersion = @{
     major = $verInfo.major
     minor = $verInfo.minor
     patch = $verInfo.patch
 } | ConvertTo-Json -Depth 3
-Set-Content -Path (Join-Path $StageDir "version.json") -Value $stampedVersion -Encoding UTF8
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText((Join-Path $StageDir "version.json"), $stampedVersion, $utf8NoBom)
+
+# Verify the staged app resolves the exact expected version (never falls back to v1.0.0)
+$stagedVerPath = (Join-Path $StageDir "lib\version.js") -replace '\\', '/'
+$stageDirJs = $StageDir -replace '\\', '/'
+$stagedVer = (& $nodeExe -e "console.log(require('$stagedVerPath').resolveAppVersion('$stageDirJs').version)").Trim()
+if ($stagedVer -ne $appVersion) {
+    Write-Error "Staged version verification failed: expected $appVersion but got '$stagedVer'."
+    exit 1
+}
+Write-Host "Verified staged version: v$stagedVer" -ForegroundColor Green
 
 # Install production-only node_modules into stage
 Write-Host "Installing production Node dependencies into stage..." -ForegroundColor Cyan

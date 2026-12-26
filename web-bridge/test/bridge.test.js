@@ -247,6 +247,22 @@ test('QR SVG generator produces valid crisp SVG for LAN URLs', () => {
   assert.ok(svg.includes('<path d="M'));
 });
 
+test('resolveAppVersion reads UTF-8 BOM stamped version.json in non-git installed folders', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-mfd-ver-test-'));
+  try {
+    fs.writeFileSync(
+      path.join(tmpDir, 'version.json'),
+      '\uFEFF' + JSON.stringify({ major: 1, minor: 1, patch: 4 }),
+      'utf8'
+    );
+    const resolved = resolveAppVersion(tmpDir);
+    assert.equal(resolved.version, '1.1.4');
+    assert.equal(resolved.display, 'v1.1.4');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('GitHub Releases update checker compares semver, detects installer asset, and caches results', async () => {
   assert.ok(compareSemver('1.0.15', '1.0.9') > 0);
   assert.ok(compareSemver('1.1.0', '1.0.99') > 0);

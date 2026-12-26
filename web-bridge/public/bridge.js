@@ -316,13 +316,18 @@
     const demoBtn = $('btnToggleDemo');
 
     switch (bridgeStatus.type) {
-      case 'CONNECTED':
+      case 'CONNECTED': {
+        const ep = String(bridgeStatus.endpoint || '');
+        const isLocal = ep.startsWith('127.0.0.1:') || ep.startsWith('localhost:');
         dot.style.color = 'var(--green)';
-        sub.textContent = `LIVE STAR CITIZEN TELEMETRY • ${bridgeStatus.endpoint}`;
+        sub.textContent = isLocal
+          ? 'LIVE STAR CITIZEN TELEMETRY • USB CONNECTION'
+          : 'LIVE STAR CITIZEN TELEMETRY • LAN WIFI CONNECTION';
         pill.textContent = 'LIVE CONNECTED';
         setPillTone(pill, 'green');
         demoBtn.textContent = 'START DEMO';
         break;
+      }
       case 'CONNECTING':
         dot.style.color = 'var(--amber)';
         sub.textContent = `CONNECTING TO ${bridgeStatus.endpoint}...`;

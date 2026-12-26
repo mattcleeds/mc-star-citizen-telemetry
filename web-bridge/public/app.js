@@ -290,7 +290,7 @@
         break;
       case 'CONNECTED':
         dot.style.color = 'var(--green)';
-        txt.textContent = `LIVE TELEMETRY • ${bridgeStatus.endpoint}`;
+        txt.textContent = 'LIVE STAR CITIZEN TELEMETRY • LAN WIFI CONNECTION';
         btnDemo.textContent = 'DEMO';
         btnConnect.textContent = 'LINK';
         break;
