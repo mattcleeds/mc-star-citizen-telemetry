@@ -58,7 +58,7 @@ A companion **Multi-Function Display (MFD)** and **Touch Controls Deck** for **S
 2. **Standalone over Wi-Fi (Optional — without running the PC Bridge)**:
    - Only needed if you want to connect an Android tablet directly to Star Citizen without the PC Bridge (for Wi-Fi with the Bridge, use **Option A** above on port `8080` instead).
    - Download **`app-debug.apk`** from the [**Releases**](https://github.com/mattcleeds/mc-star-citizen-telemetry/releases/latest) page and install it on your tablet.
-   - On your trusted home network, set Star Citizen's **Local Services Access** to **External** and allow port `2942` in Windows Firewall.
+   - On your trusted home network, set Star Citizen's **Local Services Access** to **External** and allow port `2942` in Windows Firewall if prompted.
    - In the tablet app, tap **CONNECT**, enter your gaming PC's local IP address and port `2942`, paste your passphrase, and tap **CONNECT**.
 
 ---
