@@ -1,23 +1,100 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp"
-    android:height="48dp"
-    android:viewportWidth="48"
-    android:viewportHeight="48">
-    <path
-        android:fillColor="#060B10"
-        android:pathData="M0,0h48v48h-48z" />
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="256"
+    android:viewportHeight="256">
+
+    <!-- Outer MFD cockpit bezel -->
+    <path android:pathData="M50,8 L206,8 A42,42 0 0,1 248,50 L248,206 A42,42 0 0,1 206,248 L50,248 A42,42 0 0,1 8,206 L8,50 A42,42 0 0,1 50,8 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="128"
+                android:startY="8"
+                android:endX="128"
+                android:endY="248"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF0D1925" />
+                <item android:offset="1.0" android:color="#FF050A10" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Outer metallic cyan-slate border -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M24,6 A18,18 0 1,1 23.99,6 Z"
-        android:strokeWidth="2.5"
-        android:strokeColor="#38E0FF" />
+        android:pathData="M50,8 L206,8 A42,42 0 0,1 248,50 L248,206 A42,42 0 0,1 206,248 L50,248 A42,42 0 0,1 8,206 L8,50 A42,42 0 0,1 50,8 Z"
+        android:strokeWidth="7"
+        android:strokeColor="#FF2E7698" />
+
+    <!-- Inner MFD screen inset -->
     <path
-        android:fillColor="#2CE68B"
-        android:pathData="M24,13 L29,29 L24,26 L19,29 Z" />
+        android:fillColor="#FF08121C"
+        android:pathData="M50,20 L206,20 A30,30 0 0,1 236,50 L236,206 A30,30 0 0,1 206,236 L50,236 A30,30 0 0,1 20,206 L20,50 A30,30 0 0,1 50,20 Z"
+        android:strokeWidth="2.2"
+        android:strokeColor="#8C38E0FF" />
+
+    <!-- Subtle radial holographic cyan glow -->
+    <path android:pathData="M128,34 A94,94 0 1,1 127.99,34 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="128"
+                android:centerY="128"
+                android:gradientRadius="94"
+                android:type="radial">
+                <item android:offset="0.0" android:color="#4838E0FF" />
+                <item android:offset="1.0" android:color="#0038E0FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Shield track ring -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M24,3 L24,10 M24,38 L24,45 M3,24 L10,24 M38,24 L45,24"
-        android:strokeWidth="2"
-        android:strokeColor="#38E0FF" />
+        android:pathData="M128,52 A76,76 0 1,1 127.99,52 Z"
+        android:strokeWidth="13"
+        android:strokeColor="#DC143042" />
+
+    <!-- Soft cyan arc glow -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M82.26,67.30 A76,76 0 0,1 173.74,67.30 M188.70,82.26 A76,76 0 0,1 188.70,173.74 M173.74,188.70 A76,76 0 0,1 82.26,188.70 M67.30,173.74 A76,76 0 0,1 67.30,82.26"
+        android:strokeWidth="21"
+        android:strokeColor="#4838E0FF"
+        android:strokeLineCap="round" />
+
+    <!-- 4 segmented glowing cyan shield arcs -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M82.26,67.30 A76,76 0 0,1 173.74,67.30 M188.70,82.26 A76,76 0 0,1 188.70,173.74 M173.74,188.70 A76,76 0 0,1 82.26,188.70 M67.30,173.74 A76,76 0 0,1 67.30,82.26"
+        android:strokeWidth="13"
+        android:strokeColor="#FF38E0FF"
+        android:strokeLineCap="round" />
+
+    <!-- 4 cardinal HUD reticle ticks -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M128,24 L128,44 M128,212 L128,232 M24,128 L44,128 M212,128 L232,128"
+        android:strokeWidth="6.5"
+        android:strokeColor="#F538E0FF"
+        android:strokeLineCap="round" />
+
+    <!-- Emerald spacecraft silhouette -->
+    <path
+        android:fillColor="#732CE68B"
+        android:pathData="M128,68 L144,110 L186,148 L172,164 L144,153 L138,178 L128,168 L118,178 L112,153 L84,164 L70,148 L112,110 Z"
+        android:strokeWidth="5.5"
+        android:strokeColor="#FF3EF59B"
+        android:strokeLineJoin="round" />
+
+    <!-- Cockpit canopy accent -->
+    <path
+        android:fillColor="#E6E6F6FF"
+        android:pathData="M128,92 L135,116 L128,124 L121,116 Z" />
+
+    <!-- Top-left amber MFD status LED pip -->
+    <path
+        android:fillColor="#DCF6B73C"
+        android:pathData="M38,32.5 A5.5,5.5 0 1,1 37.99,32.5 Z" />
 </vector>

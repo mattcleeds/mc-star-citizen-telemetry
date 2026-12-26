@@ -30,6 +30,7 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=dist
 OutputBaseFilename=SC-Telemetry-MFD-Bridge-Setup-v{#AppVersion}
+SetupIconFile=sc-telemetry-mfd.ico
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -41,7 +42,7 @@ VersionInfoDescription=Star Citizen Telemetry MFD Web Bridge & Controls Editor
 Uninstallable=yes
 CreateUninstallRegKey=yes
 UninstallDisplayName={#AppName}
-UninstallDisplayIcon={app}\node.exe
+UninstallDisplayIcon={app}\sc-telemetry-mfd.ico
 CloseApplications=yes
 CloseApplicationsFilter=*.exe,*.dll
 RestartApplications=no
@@ -57,11 +58,11 @@ Name: "startup"; Description: "Start SC Telemetry MFD Bridge automatically when 
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\{#AppName}"; Filename: "{app}\node.exe"; Parameters: """{app}\launch-gui.js"""; WorkingDir: "{app}"; Comment: "Open SC Telemetry MFD Bridge Control Center & Controls Editor"
-Name: "{group}\{#AppName} (Demo Mode)"; Filename: "{app}\node.exe"; Parameters: """{app}\launch-gui.js"" --demo"; WorkingDir: "{app}"; Comment: "Launch SC Telemetry MFD Bridge in Demo Mode"
-Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\node.exe"; Parameters: """{app}\launch-gui.js"""; WorkingDir: "{app}"; Tasks: desktopicon; Comment: "Open SC Telemetry MFD Bridge Control Center"
-Name: "{userstartup}\{#AppName}"; Filename: "{app}\node.exe"; Parameters: """{app}\launch-gui.js"" --no-window"; WorkingDir: "{app}"; Tasks: startup; Comment: "Start SC Telemetry MFD Bridge in the background on login"
+Name: "{group}\{#AppName}"; Filename: "{app}\node.exe"; Parameters: """{app}\launch-gui.js"""; WorkingDir: "{app}"; IconFilename: "{app}\sc-telemetry-mfd.ico"; Comment: "Open SC Telemetry MFD Bridge Control Center & Controls Editor"
+Name: "{group}\{#AppName} (Demo Mode)"; Filename: "{app}\node.exe"; Parameters: """{app}\launch-gui.js"" --demo"; WorkingDir: "{app}"; IconFilename: "{app}\sc-telemetry-mfd.ico"; Comment: "Launch SC Telemetry MFD Bridge in Demo Mode"
+Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"; IconFilename: "{app}\sc-telemetry-mfd.ico"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\node.exe"; Parameters: """{app}\launch-gui.js"""; WorkingDir: "{app}"; IconFilename: "{app}\sc-telemetry-mfd.ico"; Tasks: desktopicon; Comment: "Open SC Telemetry MFD Bridge Control Center"
+Name: "{userstartup}\{#AppName}"; Filename: "{app}\node.exe"; Parameters: """{app}\launch-gui.js"" --no-window"; WorkingDir: "{app}"; IconFilename: "{app}\sc-telemetry-mfd.ico"; Tasks: startup; Comment: "Start SC Telemetry MFD Bridge in the background on login"
 
 [Run]
 Filename: "{app}\node.exe"; Parameters: """{app}\launch-gui.js"""; WorkingDir: "{app}"; Description: "Launch {#AppName} Control Center now"; Flags: nowait postinstall skipifsilent

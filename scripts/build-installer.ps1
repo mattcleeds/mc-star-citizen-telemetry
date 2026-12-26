@@ -58,6 +58,10 @@ Copy-Item -Path (Join-Path $BridgeDir "package.json") -Destination $StageDir -Fo
 Copy-Item -Path (Join-Path $BridgeDir "package-lock.json") -Destination $StageDir -Force
 Copy-Item -Path (Join-Path $BridgeDir "lib") -Destination (Join-Path $StageDir "lib") -Recurse -Force
 Copy-Item -Path (Join-Path $BridgeDir "public") -Destination (Join-Path $StageDir "public") -Recurse -Force
+$iconSrc = Join-Path $InstallerDir "sc-telemetry-mfd.ico"
+if (Test-Path $iconSrc) {
+    Copy-Item -Path $iconSrc -Destination (Join-Path $StageDir "sc-telemetry-mfd.ico") -Force
+}
 
 # Copy bundled proto & ship silhouette assets
 Copy-Item -Path (Join-Path $RepoRoot "app\src\main\proto") -Destination (Join-Path $StageDir "proto") -Recurse -Force
