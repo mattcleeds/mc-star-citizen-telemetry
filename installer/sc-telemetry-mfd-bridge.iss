@@ -110,6 +110,41 @@ begin
   end;
 end;
 
+procedure TerminateBridgeGuiWindows;
+var
+  Locator, WMIService, Processes, Proc: Variant;
+  CmdLine: String;
+  I, Count: Integer;
+begin
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    WMIService := Locator.ConnectServer('.', 'root\cimv2');
+    Processes := WMIService.ExecQuery(
+      'SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = ''msedge.exe'' OR Name = ''chrome.exe'''
+    );
+    Count := Processes.Count;
+    for I := 0 to Count - 1 do
+    begin
+      Proc := Processes.ItemIndex(I);
+      if not VarIsNull(Proc.CommandLine) then
+      begin
+        CmdLine := Lowercase(String(Proc.CommandLine));
+        { Only target the isolated Bridge Control Center --app profile, never normal browser windows }
+        if Pos('sc telemetry mfd\gui-profile', CmdLine) > 0 then
+        begin
+          try
+            Proc.Terminate(0);
+          except
+            { Process already exited }
+          end;
+        end;
+      end;
+    end;
+  except
+    { WMI unavailable; continue }
+  end;
+end;
+
 procedure StopRunningBridge(const AppDir: String);
 var
   Http: Variant;
@@ -135,7 +170,8 @@ begin
     Sleep(250);
   end;
 
-  { 3. Fallback: terminate any remaining node.exe / adb.exe specifically inside AppDir }
+  { 3. Force-close any remaining Bridge GUI app window & node/adb processes inside AppDir }
+  TerminateBridgeGuiWindows;
   TerminateProcessesInDir(AppDir);
   Sleep(350);
 end;

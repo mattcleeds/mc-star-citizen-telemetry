@@ -178,8 +178,7 @@
         <button id="btnExportJson" class="btn" type="button">EXPORT JSON</button>
         <button id="btnImportJson" class="btn" type="button">IMPORT JSON</button>
         <input id="inputImportJson" type="file" accept=".json,application/json" class="hidden" />
-        <button id="btnSaveLive" class="btn btn-cyan" type="button">SAVE &amp; LIVE SYNC</button>
-        <button id="btnSaveAndUsb" class="btn btn-green" type="button">SAVE &amp; SYNC USB</button>
+        <button id="btnSaveAndSync" class="btn btn-green" type="button" title="Save layout, live-sync to all Wi-Fi/browser clients, and push to connected USB Android tablets">SAVE &amp; SYNC ALL</button>
       </div>
     </div>
 
@@ -324,7 +323,7 @@
               <li>Connect to Star Citizen at least once so the Bridge fetches &amp; caches the live <code>ListTriggerableActions</code> catalog (cached locally so you can keep editing even when SC is closed).</li>
               <li>Select any of the <b>12 situations</b> or enable the optional <b>Copilot</b> / <b>Gunner</b> seat overrides in the left sidebar.</li>
               <li>Click <b>PIN</b> (top bar) or <b>MAIN</b> (active section) to cherry-pick controls, click any label to rename it, and use <b>+ ADD SECTION</b> or arrows to organize.</li>
-              <li>Click <b>SAVE &amp; LIVE SYNC</b> to update every connected iPad/browser immediately over WebSocket.</li>
+              <li>Click <b>SAVE &amp; SYNC ALL</b> to save your layout, live-sync every connected iPad/browser over WebSocket, and push to all connected USB Android tablets at once.</li>
             </ol>
           </section>
 
@@ -333,7 +332,7 @@
             <ol class="help-list">
               <li>Enable <b>USB Debugging</b> on your Android 8.1+ tablet, plug it in, and tap <b>Allow</b> on the tablet prompt.</li>
               <li>When you open the Bridge (or launch the SC Telemetry MFD app on a USB tablet), the Bridge automatically checks each tablet's version, installs updates from the bundled APK if needed, and relaunches the app.</li>
-              <li>Click <b>SYNC USB</b> in the top bar (or <b>SAVE &amp; SYNC USB</b> in the editor) to push custom <code>controls-layout.json</code> changes — tablets hot-reload controls automatically with no reinstall.</li>
+              <li>Click <b>SAVE &amp; SYNC ALL</b> in the editor (or <b>SYNC USB</b> in the top bar) to push custom <code>controls-layout.json</code> changes — tablets hot-reload controls automatically with no reinstall.</li>
               <li>In the Android app, tap <b>CONNECT &rarr; USB (127.0.0.1)</b> and paste your Star Citizen passphrase. Settings &amp; layouts are stored at: <code id="helpDataDir">---</code></li>
             </ol>
           </section>

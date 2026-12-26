@@ -391,6 +391,9 @@ test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls lay
     assert.ok(bridgeHtml.includes('id="updateBanner"'));
     assert.ok(bridgeHtml.includes('id="btnUpdateUsbTablets"'));
     assert.ok(bridgeHtml.includes('id="btnRestartAdb"'));
+    assert.ok(bridgeHtml.includes('id="btnSaveAndSync"'));
+    assert.ok(!bridgeHtml.includes('id="btnSaveLive"'));
+    assert.ok(!bridgeHtml.includes('id="btnSaveAndUsb"'));
     assert.ok(bridgeHtml.includes('id="usbTargetApkBadge"'));
 
     // Tablet launch handshake (/api/tablet-hello) version comparison
@@ -571,8 +574,14 @@ test('POST /api/shutdown closes server promptly even while a WebSocket client st
   });
   const { port } = await app.start();
   let ws;
+  let gotShutdownMsg = false;
   try {
     ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    ws.on('message', (raw) => {
+      try {
+        if (JSON.parse(String(raw)).type === 'shutdown') gotShutdownMsg = true;
+      } catch (_) {}
+    });
     await new Promise((resolve, reject) => {
       ws.once('open', resolve);
       ws.once('error', reject);
@@ -593,6 +602,7 @@ test('POST /api/shutdown closes server promptly even while a WebSocket client st
       poll();
     });
     assert.ok(Date.now() - t0 < 1500);
+    assert.equal(gotShutdownMsg, true);
   } finally {
     if (ws) { try { ws.terminate(); } catch (_) {} }
     await app.close();
