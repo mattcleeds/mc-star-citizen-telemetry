@@ -7,7 +7,7 @@
     .\scripts\sideload-and-connect.ps1
     .\scripts\sideload-and-connect.ps1 -UpdateIfOutdated -AllowNoDevices
     .\scripts\sideload-and-connect.ps1 -SkipInstall
-    .\scripts\sideload-and-connect.ps1 -Serial 520011775ab294f9
+    .\scripts\sideload-and-connect.ps1 -Serial <DEVICE_SERIAL>
 #>
 param(
     [switch]$SkipInstall,

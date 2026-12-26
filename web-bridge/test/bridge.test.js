@@ -247,8 +247,9 @@ test('QR SVG generator produces valid crisp SVG for LAN URLs', () => {
   assert.ok(svg.includes('<path d="M'));
 });
 
-test('resolveAppVersion reads UTF-8 BOM stamped version.json in non-git installed folders', () => {
+test('resolveAppVersion reads UTF-8 BOM stamped version.json in non-git installed folders (even nested inside a git repo)', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-mfd-ver-test-'));
+  const nestedStageDir = fs.mkdtempSync(path.join(__dirname, '.tmp-stage-ver-'));
   try {
     fs.writeFileSync(
       path.join(tmpDir, 'version.json'),
@@ -258,8 +259,18 @@ test('resolveAppVersion reads UTF-8 BOM stamped version.json in non-git installe
     const resolved = resolveAppVersion(tmpDir);
     assert.equal(resolved.version, '1.1.4');
     assert.equal(resolved.display, 'v1.1.4');
+
+    fs.writeFileSync(
+      path.join(nestedStageDir, 'version.json'),
+      JSON.stringify({ major: 1, minor: 1, patch: 1 }),
+      'utf8'
+    );
+    const stagedResolved = resolveAppVersion(nestedStageDir);
+    assert.equal(stagedResolved.version, '1.1.1');
+    assert.equal(stagedResolved.display, 'v1.1.1');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.rmSync(nestedStageDir, { recursive: true, force: true });
   }
 });
 
@@ -368,6 +379,31 @@ test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls lay
     assert.equal(updateInfo.updateAvailable, true);
     assert.equal(updateInfo.latestVersion, '9.9.9');
     assert.equal(updateInfo.installerName, 'SC-Telemetry-MFD-Bridge-Setup-v9.9.9.exe');
+
+    // Security checks: block cross-origin CSRF, cross-origin WebSocket hijack, and path traversal
+    const [csrfRes, traversalRes] = await Promise.all([
+      fetch(`http://127.0.0.1:${port}/api/controls-layout`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+        body: JSON.stringify({ situations: {} })
+      }),
+      fetch(`http://127.0.0.1:${port}/..%2fserver.js`)
+    ]);
+    assert.equal(csrfRes.status, 403);
+    assert.equal(traversalRes.status, 404);
+
+    await new Promise((resolve, reject) => {
+      const badWs = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { Origin: 'https://evil.example' } });
+      badWs.on('open', () => {
+        badWs.close();
+        reject(new Error('Cross-origin WebSocket must be rejected'));
+      });
+      badWs.on('unexpected-response', (_req, res) => {
+        assert.equal(res.statusCode, 401);
+        resolve();
+      });
+      badWs.on('error', () => resolve());
+    });
 
     assert.equal(infoRes.status, 200);
     const info = await infoRes.json();

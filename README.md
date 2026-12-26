@@ -1,82 +1,74 @@
-# SC Telemetry MFD (Android 8.1+ Native + Full-Screen Web App / iPad PWA)
+# SC Telemetry MFD
 
-An ultra-lightweight **Situational Multi-Function Display (MFD)** and **Touch Controls Deck** for **Star Citizen's official Telemetry API** (`sc.game.telemetry.v1`, Alpha 5.0.0+).
-
-Supports **both** workflows simultaneously:
-1. **Native Android App (`app/`)** — Backwards-compatible Android 8.1+ (`minSdk = 27`, 2 GB RAM devices included) connecting directly to Star Citizen over **USB (`adb reverse`)** or **Wi-Fi** with zero PC bridge required.
-2. **Full-Screen Browser / iPad PWA + Local PC Bridge (`web-bridge/`)** — Lightweight Node.js gRPC-to-WebSocket bridge that connects locally to Star Citizen (`127.0.0.1:2942`) and serves the exact same MFD + Controls interface over Wi-Fi to iPads, phones, tablets, or secondary monitors.
-
-Both can run at the same time — Star Citizen's gRPC telemetry server accepts multiple simultaneous clients, so your older Android tablets can stay on USB while iPads or browsers connect to the Web Bridge over Wi-Fi.
-
-## Highlights
-
-- **Single Top Function Toggle (`MFD | CONTROLS`) — Zero Bottom Tab Switching**:
-  - **MFD Mode (Fully Situationally Aware)**:
-    - **Fixed Single-Line Top Player Strip**: Vector icons + figures for Health %, O2 %, Hydration %, Nutrition % (burger), Body Temp, Heart Rate BPM, aUEC balance, CrimeStat, plus Law/Armistice, Gravity, and FPS/Ping.
-    - **Top-Left (40%)**: **Bio-Vitals** when On Foot / EVA / Unknown, **Core Vehicle MFD** for Pilots (Compass with top digital readout & center pointer, Speed, VSI, ASL/Radar Alt, G-Force, H2/QT/Boost gauges, Mode/Gear/VTOL/Coupled/Cruise/Speed Limiter/Lights/LAMP), **Copilot Systems & Nav MFD** for Copilot/Crew seats (Flight summary, H2/QT fuel, Quantum Drive status, full 9-bus power matrix, gear/doors/locks/lights), or **Turret Weapons & Optics MFD** for Gunner seats (Turret readiness, firing state, hardpoints list, canopy LAMP & pip/targeting settings).
-    - **Top-Right (60%)**: For **Pilots**, adapts to your active **Operator Mode** (SCM Shields & Weapons/Countermeasures/Annunciators, Missile Ops, Turret Ops, NAV Quantum Drive state/destination/Spool %/Calibration %/ETA/Distance, Scanning, Mining, Salvage, Refuel). For **Copilot** (`Shields, Systems & 10-Indicator Annunciators`) and **Gunner** (`Shields, Live Threat Callouts & Host Motion`), the dedicated seat MFD remains consistent across all operator modes. Shows **Expanded Player & Suit Telemetry** when On Foot / EVA. Includes 243 offline top-down ship silhouettes.
-    - **Bottom Full-Width Fixed Panel**: Active Mission / Tracked Contract (title, objective, progress, countdown timer), Location & Jurisdiction + bottom-justified 6-line Event Log, and Atmosphere & Environment (`ATMO`/`VACUUM`, `BREATHABLE`/`NO O2`, External Temp, Radiation, Performance).
-  - **CONTROLS Mode**:
-    - **Top Navigation Bar**: **`MAIN`** (default, situationally aware with per-mode filtering) | **`EMOTES`** (all character emotes) | **`ALL`** (complete unfiltered `ListTriggerableActions` fallback) + **`REFRESH`**.
-    - **Always-Pinned Utility Bar**: **WIPE VISOR** (`visor_wipe`) is always pinned first alongside contextual quick actions (Lights/Flashlight, Ping/Helmet, Gear/Medpen, Doors, Door Locks, mobiGlas, Camera) with zero duplicates in `MAIN`.
-    - **On-Foot Team Combat Mode**: Includes a 1-tap **`COMBAT`** toggle pill on foot (and auto-arms when gunfire haptics fire).
-- **Interactive Demo Mode & Cycle Modes**: Tap **DEMO** and toggle **CYCLE MODES** (default 8s, configurable in settings) or use the 13-scenario Demo bar in Controls (including Copilot & Gunner seats) to preview every mode without launching Star Citizen.
-- **Multi-Device Split**: Each Android tablet and each iPad/browser chooses **MFD** or **CONTROLS** independently.
-
-## Star Citizen Setup
-
-Launch Star Citizen and go to **Options > Comms, FOIP, VR & Head Tracking** (bottom of the list):
-- Set **Game Telemetry** = **Yes**
-- Set **Game Telemetry Actions** = **Yes** *(optional, required for CONTROLS mode)*
-- Set **Game Telemetry Debug Info** = **Yes** *(optional, adds FPS/Server FPS/Ping/Shard)*
-- Click **Game Telemetry Passphrase** to copy your passphrase.
+A companion **Multi-Function Display (MFD)** and **Touch Controls Deck** for **Star Citizen** that turns iPads, Android tablets, phones, or secondary monitors into live cockpit displays.
 
 ---
 
-## Mode 1: Native Android Tablets (USB or Wi-Fi)
+## Features
 
-- **Option A — Over USB Cable (Recommended for older Android tablets + charging)**:
-  1. Keep Star Citizen's **Local Services Access** = **Local Only**.
-  2. Plug your Android tablet(s) into your gaming PC with USB Debugging enabled and run:
-     ```powershell
-     .\scripts\sideload-and-connect.ps1
-     ```
-  3. On each tablet, open **SC Telemetry MFD**, tap **CONNECT**, tap **USB (127.0.0.1)**, paste the passphrase, and connect.
-- **Option B — Over Wi-Fi (LAN, zero PC software required)**:
-  1. In Star Citizen options, set **Local Services Access** = **External** *(trusted home network only)* and allow TCP port `2942` in Windows Firewall.
-  2. In the tablet app, tap **CONNECT**, enter your PC's LAN IP (e.g. `192.168.1.50`), port `2942`, and paste the passphrase.
-
----
-
-## Mode 2: iPad / Full-Screen Browser (Web App + Local PC Bridge)
-
-Requires **Node.js** on the gaming PC (no Mac, Xcode, or Apple Developer account needed). Star Citizen can remain on **Local Services Access = Local Only**.
-
-1. Start the **Bridge Control Center GUI** on your gaming PC (double-click `scripts\start-bridge-gui.bat` or run `.\scripts\start-bridge-gui.ps1`, which opens a frameless desktop window with connection setup, a scannable iPad QR code, a visual **Controls Screen Editor**, and a 1-click **SYNC USB** button) — or run the headless console bridge via `scripts\start-web-bridge.bat` / `.\scripts\start-web-bridge.ps1`.
-   *(Pass `-AlsoConnectUsb` to also update any connected USB Android tablets if outdated, sync `controls-layout.json`, and map `adb reverse tcp:2942` in the same command, or `-Demo` to launch straight into Demo Mode. To build a standalone per-user Windows installer with Inno Setup 7 or 6, run `.\scripts\build-installer.ps1`.)*
-2. Allow TCP port `8080` through Windows Firewall if prompted (Private/Home network).
-3. The terminal prints your PC's LAN URL (e.g. `http://192.168.1.50:8080`).
-4. **On your iPad (or phone / other tablet)**:
-   - Open that URL in **Safari**.
-   - Tap the **Share** button → **Add to Home Screen** → launch **SC MFD** from your Home Screen for true full-screen mode without browser bars.
-   - Tap **CONNECT**, leave host as `127.0.0.1` / port `2942`, paste your Star Citizen passphrase, and tap **CONNECT** (saved automatically on the PC bridge in `web-bridge/config.json` for auto-connect on future launches).
+- **Automatic Situational MFD** — Adapts automatically to what you are doing:
+  - **Pilot Seat**: Core flight instruments (compass, speed, VSI, altitude, G-force, H2/QT/Boost gauges, mode/gear/VTOL/IFCS/lights/LAMP) paired with a live operator-mode display for **SCM Combat, Stealth, Missile Ops, Turret, NAV / Quantum Travel, Scanning, Mining, Salvage, and Refuel**, plus ground and gravlev vehicles.
+  - **Copilot Seat**: Dedicated ship systems & tactical MFD (flight summary, fuel, Quantum Drive status, full 9-bus power grid, doors/locks, shields/hull, and all 10 warning annunciators) that stays consistent across all operator modes.
+  - **Gunner Seat**: Dedicated manned turret MFD (turret weapon readiness, firing status, hardpoint list, canopy LAMP & pip/optics toggles, shield/hull display, live threat callouts, and host ship motion) that stays consistent across all operator modes.
+  - **On Foot / EVA**: Bio-vitals, suit status, external temperature, atmosphere, radiation, aUEC, CrimeStat, and armistice/jurisdiction status.
+  - **Always-Visible Telemetry**: Top player vitals strip and bottom panel with your active contract/objective & countdown timer, location/jurisdiction, event log, and environment status.
+  - **Ship Silhouettes**: Built-in top-down silhouettes for 240+ ships and vehicles inside the shield/hull display.
+- **Touch Controls Deck**:
+  - **MAIN**, **EMOTES**, and **ALL** tabs with a top favourites bar (**Wipe Visor** always pinned first) and long-press support for holdable actions.
+  - **Visual Controls Editor** (built into the PC Bridge): Cherry-pick which real Star Citizen actions appear in each situation (including optional dedicated **Copilot** and **Gunner** control layouts), rename button labels, and organize sections. Changes sync live to iPads/browsers and push in one click to USB Android tablets.
+- **Multi-Device Support**: Run any mix of iPads, phones, browsers, and Android tablets at the same time — each screen independently toggles between **MFD** and **CONTROLS**.
+- **Built-in Demo Mode**: Preview every mode and seat (including Copilot, Gunner, Mining, Salvage, and On Foot) without launching Star Citizen, with an optional auto-cycling **Cycle Modes** toggle.
+- **Built-in Help & Update Alerts**: The PC Bridge includes a Quick-Start Guide and automatically notifies you when a newer GitHub Release is available.
 
 ---
 
-## Building & Testing
+## Step 1: Enable Telemetry in Star Citizen
 
-```powershell
-# Android: run unit tests and build debug APK
-.\scripts\build-apk.ps1
+1. Launch **Star Citizen** and open **Options → Comms, FOIP, VR & Head Tracking** (near the bottom of the menu).
+2. Set **Game Telemetry** to **Yes**.
+3. Set **Game Telemetry Actions** to **Yes** *(required for the Touch Controls screen and Controls Editor)*.
+4. Set **Game Telemetry Debug Info** to **Yes** *(optional — adds FPS, server FPS, ping, and shard name)*.
+5. Leave **Local Services Access** on **Local Only** when using the PC Bridge or USB tablets.
+6. Click **Game Telemetry Passphrase** to copy your passphrase.
 
-# Android: sideload APK via USB and map port 2942
-.\scripts\sideload-and-connect.ps1
+---
 
-# Web Bridge: run unit + end-to-end tests
-npm --prefix web-bridge test
-```
+## Step 2: Install & Connect
 
-## Attribution & License Notes
+### Option A — iPad, Phone, Tablet, or Browser (Recommended)
 
-- Protocol Buffer definitions in `app/src/main/proto/sc/game/telemetry/v1/` are sourced from Cloud Imperium Games' official [`cig-oss/starcitizen-sdk`](https://github.com/cig-oss/starcitizen-sdk) (Star Citizen Alpha 5.0.0, schema `sc.game.telemetry.v1`). See `THIRD_PARTY_SC_SDK_LICENSE.txt` and `THIRD_PARTY_SC_SDK_NOTICE.txt`.
-- Offline top-down ship silhouettes in `app/src/main/assets/` (243 models) are sourced from [`Smiffleblurf/sc-fleet-atlas`](https://github.com/Smiffleblurf/sc-fleet-atlas), derived from public RSI Holoviewer 3D models for non-commercial fan use under Cloud Imperium Games' Fan Site Guidelines. Run `.\scripts\update-silhouettes.ps1` to refresh silhouettes when new ships are added.
+1. Download **`SC-Telemetry-MFD-Bridge-Setup-vX.Y.Z.exe`** from the [**Releases**](https://github.com/mattcleeds/mc-star-citizen-telemetry/releases/latest) page and run it.
+   - Installs for your Windows user account (no administrator prompt needed).
+   - If Windows SmartScreen warns about an unrecognized app, click **More info → Run anyway**.
+2. Launch **SC Telemetry MFD Bridge** from the Start Menu to open the **Bridge Control Center**.
+3. Paste your Star Citizen passphrase and click **CONNECT** *(leave the host and port at their defaults)*.
+   - Allow the Bridge through **Windows Firewall on Private networks** if prompted so tablets on your Wi-Fi can reach it.
+4. On your **iPad, phone, or tablet**, scan the **QR code** shown in the Bridge Control Center (or type the displayed address into Safari/Chrome).
+   - **iPad Full-Screen Tip**: In Safari, tap **Share → Add to Home Screen**, then open **SC MFD** from your Home Screen to hide browser bars.
+
+### Option B — Android Tablets (Android 8.1+)
+
+1. Download **`app-debug.apk`** from the [**Releases**](https://github.com/mattcleeds/mc-star-citizen-telemetry/releases/latest) page and install it on your tablet (or plug your tablet into your PC with USB Debugging enabled and run `.\scripts\sideload-and-connect.ps1`).
+2. **Over USB (keeps tablet charged & Star Citizen on Local Only)**:
+   - Enable **USB Debugging** on the tablet, plug it into your gaming PC, and tap **Allow** on the tablet prompt.
+   - In the PC Bridge Control Center, click **SYNC USB** (this links the tablet over USB and syncs any custom Controls layouts).
+   - Open **SC Telemetry MFD** on the tablet, tap **CONNECT → USB (127.0.0.1)**, paste your Star Citizen passphrase, and tap **CONNECT**.
+3. **Over Wi-Fi (no USB cable)**:
+   - On your trusted home network, set Star Citizen's **Local Services Access** to **External** and allow port `2942` in Windows Firewall.
+   - In the tablet app, tap **CONNECT**, enter your gaming PC's local IP address and port `2942`, paste your passphrase, and tap **CONNECT**.
+
+---
+
+## Customizing Your Controls Screens
+
+1. Open the **Bridge Control Center** on your PC and connect to Star Citizen at least once so it loads and caches the game's live action list.
+2. Switch to the **CONTROLS EDITOR** tab.
+3. Pick any situation on the left (or enable the optional **Copilot** / **Gunner** seat overrides), then toggle **PIN** or **MAIN** on any action, rename button labels, and organize sections.
+4. Click **SAVE & LIVE SYNC** to update all connected iPads/browsers immediately, or **SAVE & SYNC USB** to also push the layout to USB-connected Android tablets.
+
+---
+
+## License & Attribution
+
+- Star Citizen Telemetry API schema (`sc.game.telemetry.v1`) is sourced from Cloud Imperium Games' [`cig-oss/starcitizen-sdk`](https://github.com/cig-oss/starcitizen-sdk) — see [THIRD_PARTY_SC_SDK_LICENSE.txt](THIRD_PARTY_SC_SDK_LICENSE.txt) and [THIRD_PARTY_SC_SDK_NOTICE.txt](THIRD_PARTY_SC_SDK_NOTICE.txt).
+- Offline ship silhouettes are sourced from [`Smiffleblurf/sc-fleet-atlas`](https://github.com/Smiffleblurf/sc-fleet-atlas) for non-commercial fan use under Cloud Imperium Games' Fan Site Guidelines.
