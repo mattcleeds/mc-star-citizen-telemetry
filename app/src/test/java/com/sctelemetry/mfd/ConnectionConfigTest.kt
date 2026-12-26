@@ -45,4 +45,11 @@ class ConnectionConfigTest {
         assertTrue(ConnectionConfig(host = "192.168.1.50", port = 2942, hasSavedConnection = true).canAutoConnect())
         assertTrue(!ConnectionConfig(host = "   ", port = 2942, hasSavedConnection = true).canAutoConnect())
     }
+
+    @Test
+    fun generatedBuildVersionFollowsSemverAndDisplayFormat() {
+        assertTrue(BuildConfig.VERSION_CODE >= 1)
+        assertTrue(Regex("^\\d+\\.\\d+\\.\\d+$").matches(BuildConfig.VERSION_NAME))
+        assertEquals("v${BuildConfig.VERSION_NAME}", BuildConfig.APP_VERSION_DISPLAY)
+    }
 }

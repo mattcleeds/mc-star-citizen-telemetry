@@ -105,6 +105,22 @@
       }
     },
 
+    formatOperatorMode(mode) {
+      switch (mode) {
+        case 'ACTOR_OPERATOR_MODE_INACTIVE': return 'INACTIVE';
+        case 'ACTOR_OPERATOR_MODE_FLIGHT': return 'FLIGHT';
+        case 'ACTOR_OPERATOR_MODE_COMBAT': return 'GUNNERY';
+        case 'ACTOR_OPERATOR_MODE_TURRET': return 'TURRET';
+        case 'ACTOR_OPERATOR_MODE_MISSILE': return 'MISSILE';
+        case 'ACTOR_OPERATOR_MODE_SCANNING': return 'SCAN';
+        case 'ACTOR_OPERATOR_MODE_MINING': return 'MINING';
+        case 'ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION': return 'QT NAV';
+        case 'ACTOR_OPERATOR_MODE_REFUEL': return 'REFUEL';
+        case 'ACTOR_OPERATOR_MODE_SALVAGE': return 'SALVAGE';
+        default: return '---';
+      }
+    },
+
     formatGameState(state) {
       switch (state) {
         case 'GAME_STATE_FRONT_END': return 'MENU';
@@ -186,6 +202,24 @@
     return Boolean(frame.force_feedback && (frame.force_feedback.gunfire || 0) > GUNFIRE_COMBAT_THRESHOLD);
   }
 
+  function resolveSeatRole(frame) {
+    if (!isSeatedInVehicle(frame)) return 'NONE';
+    const actorState = frame && frame.actor && frame.actor.state ? frame.actor.state : null;
+    switch (actorState && actorState.crew_role) {
+      case 'ACTOR_CREW_ROLE_PILOT': return 'PILOT';
+      case 'ACTOR_CREW_ROLE_GUNNER': return 'GUNNER';
+      case 'ACTOR_CREW_ROLE_CREW': return 'COPILOT';
+      default: {
+        const seat = String((actorState && actorState.seat_name) || '').toLowerCase();
+        if (seat.includes('gunner') || seat.includes('turret')) return 'GUNNER';
+        if (seat.includes('copilot') || seat.includes('co-pilot') || seat.includes('co_pilot') ||
+            seat.includes('crew') || seat.includes('engineer')) return 'COPILOT';
+        if (frame && frame.turret) return 'GUNNER';
+        return 'PILOT';
+      }
+    }
+  }
+
   function resolveSituational(frame, onFootCombatActive) {
     const actorState = frame && frame.actor && frame.actor.state ? frame.actor.state : null;
     const vehicleState = frame && frame.vehicle && frame.vehicle.state ? frame.vehicle.state : null;
@@ -201,50 +235,87 @@
         controlsSituation: onFootCombatActive ? 'ON_FOOT_COMBAT' : 'ON_FOOT_EXPLORE',
         isOnFootOrUnknown: true,
         vehicleType: 'VEHICLE_TYPE_UNSPECIFIED',
+        seatRole: 'NONE',
         situationBadge: onFootCombatActive ? `${locoLabel} • TEAM COMBAT` : locoLabel
       };
     }
 
     const vType = (vehicleState && vehicleState.type) || 'VEHICLE_TYPE_UNSPECIFIED';
+    const seatRole = resolveSeatRole(frame);
     const opMode = (actorState && actorState.operator_mode) || 'ACTOR_OPERATOR_MODE_UNSPECIFIED';
     const masterMode = (vehicleState && vehicleState.master_mode && vehicleState.master_mode.mode) || 'VEHICLE_MASTER_MODE_UNSPECIFIED';
 
-    let topRight;
+    let pilotTopRight;
     switch (opMode) {
-      case 'ACTOR_OPERATOR_MODE_MINING': topRight = 'VEHICLE_MINING'; break;
-      case 'ACTOR_OPERATOR_MODE_SALVAGE': topRight = 'VEHICLE_SALVAGE'; break;
-      case 'ACTOR_OPERATOR_MODE_SCANNING': topRight = 'VEHICLE_SCANNING'; break;
-      case 'ACTOR_OPERATOR_MODE_MISSILE': topRight = 'VEHICLE_MISSILE'; break;
-      case 'ACTOR_OPERATOR_MODE_REFUEL': topRight = 'VEHICLE_REFUEL'; break;
-      case 'ACTOR_OPERATOR_MODE_TURRET': topRight = 'VEHICLE_TURRET'; break;
-      case 'ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION': topRight = 'VEHICLE_NAV_QUANTUM'; break;
+      case 'ACTOR_OPERATOR_MODE_MINING': pilotTopRight = 'VEHICLE_MINING'; break;
+      case 'ACTOR_OPERATOR_MODE_SALVAGE': pilotTopRight = 'VEHICLE_SALVAGE'; break;
+      case 'ACTOR_OPERATOR_MODE_SCANNING': pilotTopRight = 'VEHICLE_SCANNING'; break;
+      case 'ACTOR_OPERATOR_MODE_MISSILE': pilotTopRight = 'VEHICLE_MISSILE'; break;
+      case 'ACTOR_OPERATOR_MODE_REFUEL': pilotTopRight = 'VEHICLE_REFUEL'; break;
+      case 'ACTOR_OPERATOR_MODE_TURRET': pilotTopRight = 'VEHICLE_TURRET'; break;
+      case 'ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION': pilotTopRight = 'VEHICLE_NAV_QUANTUM'; break;
       case 'ACTOR_OPERATOR_MODE_COMBAT':
-        topRight = masterMode === 'VEHICLE_MASTER_MODE_NAVIGATION' ? 'VEHICLE_NAV_QUANTUM' : 'VEHICLE_SCM_COMBAT';
+        pilotTopRight = masterMode === 'VEHICLE_MASTER_MODE_NAVIGATION' ? 'VEHICLE_NAV_QUANTUM' : 'VEHICLE_SCM_COMBAT';
         break;
       default:
-        topRight = masterMode === 'VEHICLE_MASTER_MODE_NAVIGATION' ? 'VEHICLE_NAV_QUANTUM' : 'VEHICLE_SCM_COMBAT';
+        pilotTopRight = masterMode === 'VEHICLE_MASTER_MODE_NAVIGATION' ? 'VEHICLE_NAV_QUANTUM' : 'VEHICLE_SCM_COMBAT';
         break;
     }
 
     let controlsSituation;
-    switch (topRight) {
-      case 'VEHICLE_MINING': controlsSituation = 'VEHICLE_MINING'; break;
-      case 'VEHICLE_SALVAGE': controlsSituation = 'VEHICLE_SALVAGE'; break;
-      case 'VEHICLE_SCANNING': controlsSituation = 'VEHICLE_SCANNING'; break;
-      case 'VEHICLE_MISSILE': controlsSituation = 'VEHICLE_MISSILE'; break;
-      case 'VEHICLE_REFUEL': controlsSituation = 'VEHICLE_REFUEL'; break;
-      case 'VEHICLE_TURRET': controlsSituation = 'VEHICLE_TURRET'; break;
-      case 'VEHICLE_NAV_QUANTUM': controlsSituation = 'VEHICLE_NAV'; break;
-      default:
-        if (vType === 'VEHICLE_TYPE_GROUND') controlsSituation = 'VEHICLE_GROUND';
-        else if (vType === 'VEHICLE_TYPE_GRAVLEV') controlsSituation = 'VEHICLE_GRAVLEV';
-        else controlsSituation = 'VEHICLE_SCM_COMBAT';
-        break;
+    if (seatRole === 'GUNNER') {
+      switch (opMode) {
+        case 'ACTOR_OPERATOR_MODE_MISSILE': controlsSituation = 'VEHICLE_MISSILE'; break;
+        case 'ACTOR_OPERATOR_MODE_SCANNING': controlsSituation = 'VEHICLE_SCANNING'; break;
+        case 'ACTOR_OPERATOR_MODE_MINING': controlsSituation = 'VEHICLE_MINING'; break;
+        case 'ACTOR_OPERATOR_MODE_SALVAGE': controlsSituation = 'VEHICLE_SALVAGE'; break;
+        default: controlsSituation = 'VEHICLE_TURRET'; break;
+      }
+    } else {
+      switch (pilotTopRight) {
+        case 'VEHICLE_MINING': controlsSituation = 'VEHICLE_MINING'; break;
+        case 'VEHICLE_SALVAGE': controlsSituation = 'VEHICLE_SALVAGE'; break;
+        case 'VEHICLE_SCANNING': controlsSituation = 'VEHICLE_SCANNING'; break;
+        case 'VEHICLE_MISSILE': controlsSituation = 'VEHICLE_MISSILE'; break;
+        case 'VEHICLE_REFUEL': controlsSituation = 'VEHICLE_REFUEL'; break;
+        case 'VEHICLE_TURRET': controlsSituation = 'VEHICLE_TURRET'; break;
+        case 'VEHICLE_NAV_QUANTUM': controlsSituation = 'VEHICLE_NAV'; break;
+        default:
+          if (vType === 'VEHICLE_TYPE_GROUND') controlsSituation = 'VEHICLE_GROUND';
+          else if (vType === 'VEHICLE_TYPE_GRAVLEV') controlsSituation = 'VEHICLE_GRAVLEV';
+          else controlsSituation = 'VEHICLE_SCM_COMBAT';
+          break;
+      }
     }
 
     const vehiclePrefix = TelemetryFormatters.formatVehicleType(vType);
+
+    if (seatRole === 'COPILOT') {
+      return {
+        topLeft: 'COPILOT_MFD',
+        topRight: 'COPILOT_TACTICAL',
+        controlsSituation,
+        isOnFootOrUnknown: false,
+        vehicleType: vType,
+        seatRole: 'COPILOT',
+        situationBadge: `${vehiclePrefix} • COPILOT`
+      };
+    }
+
+    if (seatRole === 'GUNNER') {
+      return {
+        topLeft: 'GUNNER_MFD',
+        topRight: 'GUNNER_DEFENSE',
+        controlsSituation,
+        isOnFootOrUnknown: false,
+        vehicleType: vType,
+        seatRole: 'GUNNER',
+        situationBadge: `${vehiclePrefix} • GUNNER`
+      };
+    }
+
     let opLabel = 'OPS';
-    switch (topRight) {
+    switch (pilotTopRight) {
       case 'VEHICLE_MINING': opLabel = 'MINING'; break;
       case 'VEHICLE_SALVAGE': opLabel = 'SALVAGE'; break;
       case 'VEHICLE_SCANNING': opLabel = 'SCANNING'; break;
@@ -260,10 +331,11 @@
 
     return {
       topLeft: 'VEHICLE_MFD',
-      topRight,
+      topRight: pilotTopRight,
       controlsSituation,
       isOnFootOrUnknown: false,
       vehicleType: vType,
+      seatRole: 'PILOT',
       situationBadge: `${vehiclePrefix} • ${opLabel}`
     };
   }
@@ -580,6 +652,7 @@
     TelemetryFormatters,
     isSeatedInVehicle,
     hasOnFootGunfire,
+    resolveSeatRole,
     resolveSituational,
     resolvePinnedActions,
     buildSections

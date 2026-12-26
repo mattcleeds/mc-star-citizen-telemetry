@@ -8,12 +8,13 @@ const WebSocket = require('ws');
 
 const { DemoTelemetrySimulator } = require('../lib/demo-simulator');
 const { createBridgeServer } = require('../server');
+const { resolveAppVersion } = require('../lib/version');
 const logic = require('../public/controls-catalog');
 const silhouettes = require('../public/silhouette-registry');
 
 const ASSETS_ROOT = path.resolve(__dirname, '..', '..', 'app', 'src', 'main', 'assets');
 
-test('DemoTelemetrySimulator emits valid 20Hz frames and switches across all 11 scenarios', () => {
+test('DemoTelemetrySimulator emits valid 20Hz frames and switches across all 13 scenarios', () => {
   const sim = new DemoTelemetrySimulator();
   const initial = sim.nextFrame();
   assert.equal(initial.actor.state.player_name, 'PLAYER');
@@ -21,24 +22,98 @@ test('DemoTelemetrySimulator emits valid 20Hz frames and switches across all 11 
   assert.equal(initial.vehicle.state.shields.faces.length, 4);
 
   const scenarios = [
-    ['demo_mode_nav', 'VEHICLE_NAV_QUANTUM'],
-    ['demo_mode_missile', 'VEHICLE_MISSILE'],
-    ['demo_mode_scan', 'VEHICLE_SCANNING'],
-    ['demo_mode_mining', 'VEHICLE_MINING'],
-    ['demo_mode_salvage', 'VEHICLE_SALVAGE'],
-    ['demo_mode_ground', 'VEHICLE_SCM_COMBAT'],
-    ['demo_mode_gravlev', 'VEHICLE_SCM_COMBAT'],
-    ['demo_mode_on_foot', 'ON_FOOT_EXPANDED'],
-    ['demo_mode_eva', 'ON_FOOT_EXPANDED'],
-    ['demo_gunfire_pulse', 'ON_FOOT_EXPANDED']
+    ['demo_mode_nav', 'VEHICLE_MFD', 'VEHICLE_NAV_QUANTUM'],
+    ['demo_mode_missile', 'VEHICLE_MFD', 'VEHICLE_MISSILE'],
+    ['demo_mode_scan', 'VEHICLE_MFD', 'VEHICLE_SCANNING'],
+    ['demo_mode_mining', 'VEHICLE_MFD', 'VEHICLE_MINING'],
+    ['demo_mode_salvage', 'VEHICLE_MFD', 'VEHICLE_SALVAGE'],
+    ['demo_mode_copilot', 'COPILOT_MFD', 'COPILOT_TACTICAL'],
+    ['demo_mode_gunner', 'GUNNER_MFD', 'GUNNER_DEFENSE'],
+    ['demo_mode_ground', 'VEHICLE_MFD', 'VEHICLE_SCM_COMBAT'],
+    ['demo_mode_gravlev', 'VEHICLE_MFD', 'VEHICLE_SCM_COMBAT'],
+    ['demo_mode_on_foot', 'VITALS', 'ON_FOOT_EXPANDED'],
+    ['demo_mode_eva', 'VITALS', 'ON_FOOT_EXPANDED'],
+    ['demo_gunfire_pulse', 'VITALS', 'ON_FOOT_EXPANDED']
   ];
 
-  for (const [actionName, expectedTopRight] of scenarios) {
+  for (const [actionName, expectedTopLeft, expectedTopRight] of scenarios) {
     const res = sim.triggerAction(actionName, null);
     assert.equal(res.status, 'TRIGGER_GAME_ACTION_STATUS_OK');
     const frame = sim.nextFrame();
     const sit = logic.resolveSituational(frame, logic.hasOnFootGunfire(frame));
-    assert.equal(sit.topRight, expectedTopRight, `Scenario ${actionName}`);
+    assert.equal(sit.topLeft, expectedTopLeft, `Scenario ${actionName} topLeft`);
+    assert.equal(sit.topRight, expectedTopRight, `Scenario ${actionName} topRight`);
+  }
+});
+
+test('Copilot and Gunner seats keep dedicated MFD screens across all operator and master modes', () => {
+  const opModes = [
+    'ACTOR_OPERATOR_MODE_UNSPECIFIED',
+    'ACTOR_OPERATOR_MODE_INACTIVE',
+    'ACTOR_OPERATOR_MODE_FLIGHT',
+    'ACTOR_OPERATOR_MODE_COMBAT',
+    'ACTOR_OPERATOR_MODE_TURRET',
+    'ACTOR_OPERATOR_MODE_MISSILE',
+    'ACTOR_OPERATOR_MODE_SCANNING',
+    'ACTOR_OPERATOR_MODE_MINING',
+    'ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION',
+    'ACTOR_OPERATOR_MODE_REFUEL',
+    'ACTOR_OPERATOR_MODE_SALVAGE'
+  ];
+  const masterModes = [
+    'VEHICLE_MASTER_MODE_UNSPECIFIED',
+    'VEHICLE_MASTER_MODE_SCM',
+    'VEHICLE_MASTER_MODE_NAVIGATION',
+    'VEHICLE_MASTER_MODE_STEALTH'
+  ];
+
+  for (const mm of masterModes) {
+    for (const op of opModes) {
+      const copilotFrame = {
+        actor: {
+          state: {
+            locomotion: 'ACTOR_LOCOMOTION_STATE_SEATED',
+            crew_role: 'ACTOR_CREW_ROLE_CREW',
+            seat_name: 'Copilot Seat',
+            operator_mode: op
+          }
+        },
+        vehicle: {
+          state: {
+            type: 'VEHICLE_TYPE_SPACESHIP',
+            master_mode: { mode: mm, spooled: true }
+          }
+        }
+      };
+      const copilotSit = logic.resolveSituational(copilotFrame, false);
+      assert.equal(copilotSit.seatRole, 'COPILOT');
+      assert.equal(copilotSit.topLeft, 'COPILOT_MFD');
+      assert.equal(copilotSit.topRight, 'COPILOT_TACTICAL');
+      assert.equal(copilotSit.situationBadge, 'SHIP • COPILOT');
+
+      const gunnerFrame = {
+        actor: {
+          state: {
+            locomotion: 'ACTOR_LOCOMOTION_STATE_SEATED',
+            crew_role: 'ACTOR_CREW_ROLE_GUNNER',
+            seat_name: 'Top Manned Turret',
+            operator_mode: op
+          }
+        },
+        vehicle: {
+          state: {
+            type: 'VEHICLE_TYPE_SPACESHIP',
+            master_mode: { mode: mm, spooled: true }
+          }
+        },
+        turret: { light_amplification: true }
+      };
+      const gunnerSit = logic.resolveSituational(gunnerFrame, false);
+      assert.equal(gunnerSit.seatRole, 'GUNNER');
+      assert.equal(gunnerSit.topLeft, 'GUNNER_MFD');
+      assert.equal(gunnerSit.topRight, 'GUNNER_DEFENSE');
+      assert.equal(gunnerSit.situationBadge, 'SHIP • GUNNER');
+    }
   }
 });
 
@@ -114,6 +189,7 @@ test('HTTP + WebSocket bridge serves PWA UI, shared silhouettes, health check, a
     const html = await htmlRes.text();
     assert.ok(html.includes('apple-mobile-web-app-capable'));
     assert.ok(html.includes('SC Telemetry MFD'));
+    assert.ok(html.includes('id="modalVersion"'));
 
     assert.equal(manifestRes.status, 200);
     const manifest = await manifestRes.json();
@@ -126,6 +202,11 @@ test('HTTP + WebSocket bridge serves PWA UI, shared silhouettes, health check, a
     assert.equal(healthRes.status, 200);
     const health = await healthRes.json();
     assert.equal(health.ok, true);
+    const expectedVersion = resolveAppVersion();
+    assert.match(expectedVersion.version, /^\d+\.\d+\.\d+$/);
+    assert.equal(expectedVersion.display, `v${expectedVersion.version}`);
+    assert.equal(health.version, expectedVersion.version);
+    assert.equal(health.versionDisplay, expectedVersion.display);
 
     // 2. WebSocket handshake -> startDemo -> receive snapshot + triggerAction
     await new Promise((resolve, reject) => {
@@ -142,6 +223,7 @@ test('HTTP + WebSocket bridge serves PWA UI, shared silhouettes, health check, a
         const msg = JSON.parse(String(raw));
         if (msg.type === 'init') {
           gotInit = true;
+          assert.equal(msg.data.version.display, expectedVersion.display);
           ws.send(JSON.stringify({ type: 'startDemo' }));
         } else if (msg.type === 'snapshot' && msg.data && msg.data.frame) {
           if (!gotSnapshot) {

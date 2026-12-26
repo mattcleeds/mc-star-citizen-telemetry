@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sc.game.telemetry.v1.Api.TriggerGameActionStatus
+import sc.game.telemetry.v1.Types.ActorCrewRole
 import sc.game.telemetry.v1.Types.ActorLocomotionState
 import sc.game.telemetry.v1.Types.ActorOperatorMode
 import sc.game.telemetry.v1.Types.VehicleComponentDeploymentState
@@ -48,6 +49,17 @@ class DemoTelemetrySimulatorTest {
 
         assertEquals(TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK, sim.triggerAction("demo_mode_salvage", null).status)
         assertEquals(ActorOperatorMode.ACTOR_OPERATOR_MODE_SALVAGE, sim.nextFrame().actor.state.operatorMode)
+
+        assertEquals(TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK, sim.triggerAction("demo_mode_copilot", null).status)
+        val copilotFrame = sim.nextFrame()
+        assertEquals(ActorCrewRole.ACTOR_CREW_ROLE_CREW, copilotFrame.actor.state.crewRole)
+        assertEquals("Copilot Seat", copilotFrame.actor.state.seatName)
+
+        assertEquals(TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK, sim.triggerAction("demo_mode_gunner", null).status)
+        val gunnerFrame = sim.nextFrame()
+        assertEquals(ActorCrewRole.ACTOR_CREW_ROLE_GUNNER, gunnerFrame.actor.state.crewRole)
+        assertTrue(gunnerFrame.hasTurret())
+        assertTrue(gunnerFrame.turret.lightAmplification)
 
         assertEquals(TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK, sim.triggerAction("demo_mode_ground", null).status)
         assertEquals(VehicleType.VEHICLE_TYPE_GROUND, sim.nextFrame().vehicle.state.type)

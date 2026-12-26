@@ -223,6 +223,40 @@ class DemoTelemetrySimulator {
         this.lightsOn = true;
         this.coupled = true;
         break;
+      case 'demo_mode_copilot':
+        this.locomotion = 'ACTOR_LOCOMOTION_STATE_SEATED';
+        this.crewRole = 'ACTOR_CREW_ROLE_CREW';
+        this.seatName = 'Copilot Seat';
+        this.vehicleType = 'VEHICLE_TYPE_SPACESHIP';
+        this.vehicleName = 'RSI Constellation Andromeda';
+        this.vehicleClassName = 'RSI_Constellation_Andromeda';
+        this.vehicleManufacturer = 'Roberts Space Industries';
+        this.masterMode = 'VEHICLE_MASTER_MODE_SCM';
+        this.operatorMode = 'ACTOR_OPERATOR_MODE_MISSILE';
+        this.vtolDeployed = false;
+        this.doorsOpen = false;
+        this.doorsLocked = true;
+        this.lightsOn = true;
+        this.nvgEnabled = false;
+        this.pendingEvent = 'GAME_EVENT_TYPE_ACTOR_ENTER_SEAT';
+        break;
+      case 'demo_mode_gunner':
+        this.locomotion = 'ACTOR_LOCOMOTION_STATE_SEATED';
+        this.crewRole = 'ACTOR_CREW_ROLE_GUNNER';
+        this.seatName = 'Top Manned Turret';
+        this.vehicleType = 'VEHICLE_TYPE_SPACESHIP';
+        this.vehicleName = 'Aegis Redeemer';
+        this.vehicleClassName = 'AEGS_Redeemer';
+        this.vehicleManufacturer = 'Aegis Dynamics';
+        this.masterMode = 'VEHICLE_MASTER_MODE_SCM';
+        this.operatorMode = 'ACTOR_OPERATOR_MODE_TURRET';
+        this.vtolDeployed = false;
+        this.doorsOpen = false;
+        this.doorsLocked = true;
+        this.lightsOn = true;
+        this.nvgEnabled = true;
+        this.pendingEvent = 'GAME_EVENT_TYPE_ACTOR_ENTER_SEAT';
+        break;
       case 'demo_mode_ground':
         this.locomotion = 'ACTOR_LOCOMOTION_STATE_SEATED';
         this.crewRole = 'ACTOR_CREW_ROLE_PILOT';
@@ -365,9 +399,10 @@ class DemoTelemetrySimulator {
     const h2Fuel = Math.min(1.0, Math.max(0.05, 0.86 - ((t * 0.0005) % 0.35)));
     const qtFuel = 0.74;
 
-    const hitActive = isSpaceship && this.operatorMode === 'ACTOR_OPERATOR_MODE_COMBAT' && (seq % 160) >= 10 && (seq % 160) <= 26;
+    const isGunner = this.crewRole === 'ACTOR_CREW_ROLE_GUNNER';
+    const hitActive = isSpaceship && (this.operatorMode === 'ACTOR_OPERATOR_MODE_COMBAT' || isGunner) && (seq % 160) >= 10 && (seq % 160) <= 26;
     const missileWarn = isSpaceship &&
-      (this.operatorMode === 'ACTOR_OPERATOR_MODE_COMBAT' || this.operatorMode === 'ACTOR_OPERATOR_MODE_MISSILE') &&
+      (this.operatorMode === 'ACTOR_OPERATOR_MODE_COMBAT' || this.operatorMode === 'ACTOR_OPERATOR_MODE_MISSILE' || isGunner) &&
       (seq % 240) >= 60 && (seq % 240) <= 95;
 
     const shieldFront = this.powerShields
@@ -533,18 +568,27 @@ class DemoTelemetrySimulator {
     const weaponsFrame = {
       settings: {
         staggered_fire: this.staggeredFire,
-        use_lag_pips: false,
+        use_lag_pips: isGunner,
         use_single_pips: true,
+        use_fading_pips: isGunner,
+        precision_lines: isGunner,
         gimbals_locked: this.gimbalsLocked
       },
       preset_index: 0,
-      preset_name: this.operatorMode === 'ACTOR_OPERATOR_MODE_MISSILE' ? 'MISSILE RACK' : 'ALL WEAPONS',
-      weapons: [
-        { name: 'CF-337 Panther Repeater (L)', is_powered: this.powerWeapons, ready_to_fire: wpnReady, contained_in_preset: true },
-        { name: 'CF-337 Panther Repeater (R)', is_powered: this.powerWeapons, ready_to_fire: wpnReady, contained_in_preset: true },
-        { name: 'CF-227 Badger Turret (L)', is_powered: this.powerWeapons, ready_to_fire: wpnReady, contained_in_preset: true },
-        { name: 'CF-227 Badger Turret (R)', is_powered: this.powerWeapons, ready_to_fire: wpnReady, contained_in_preset: true }
-      ],
+      preset_name: isGunner
+        ? 'TOP TURRET'
+        : (this.operatorMode === 'ACTOR_OPERATOR_MODE_MISSILE' ? 'MISSILE RACK' : 'ALL WEAPONS'),
+      weapons: isGunner
+        ? [
+            { name: 'AD5B Ballistic Gatling (L)', is_powered: this.powerWeapons, ready_to_fire: wpnReady, contained_in_preset: true },
+            { name: 'AD5B Ballistic Gatling (R)', is_powered: this.powerWeapons, ready_to_fire: wpnReady, contained_in_preset: true }
+          ]
+        : [
+            { name: 'CF-337 Panther Repeater (L)', is_powered: this.powerWeapons, ready_to_fire: wpnReady, contained_in_preset: true },
+            { name: 'CF-337 Panther Repeater (R)', is_powered: this.powerWeapons, ready_to_fire: wpnReady, contained_in_preset: true },
+            { name: 'CF-227 Badger Turret (L)', is_powered: this.powerWeapons, ready_to_fire: wpnReady, contained_in_preset: true },
+            { name: 'CF-227 Badger Turret (R)', is_powered: this.powerWeapons, ready_to_fire: wpnReady, contained_in_preset: true }
+          ],
       countermeasures: [
         { type: 'COUNTERMEASURE_TYPE_DECOY', amount: this.decoyCount },
         { type: 'COUNTERMEASURE_TYPE_NOISE', amount: this.noiseCount }
@@ -644,7 +688,7 @@ class DemoTelemetrySimulator {
     if (this.locomotion === 'ACTOR_LOCOMOTION_STATE_SEATED') {
       response.vehicle = { state: vehicleState };
       response.weapons = weaponsFrame;
-      if (this.operatorMode === 'ACTOR_OPERATOR_MODE_TURRET') {
+      if (this.operatorMode === 'ACTOR_OPERATOR_MODE_TURRET' || isGunner) {
         response.turret = { light_amplification: this.nvgEnabled };
       }
     }

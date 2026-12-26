@@ -285,6 +285,40 @@ class DemoTelemetrySimulator {
                 lightsOn = true
                 coupled = true
             }
+            "demo_mode_copilot" -> {
+                locomotion = ActorLocomotionState.ACTOR_LOCOMOTION_STATE_SEATED
+                crewRole = ActorCrewRole.ACTOR_CREW_ROLE_CREW
+                seatName = "Copilot Seat"
+                vehicleType = VehicleType.VEHICLE_TYPE_SPACESHIP
+                vehicleName = "RSI Constellation Andromeda"
+                vehicleClassName = "RSI_Constellation_Andromeda"
+                vehicleManufacturer = "Roberts Space Industries"
+                masterMode = VehicleMasterMode.VEHICLE_MASTER_MODE_SCM
+                operatorMode = ActorOperatorMode.ACTOR_OPERATOR_MODE_MISSILE
+                vtolDeployed = false
+                doorsOpen = false
+                doorsLocked = true
+                lightsOn = true
+                nvgEnabled = false
+                pendingEvent = GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_ENTER_SEAT
+            }
+            "demo_mode_gunner" -> {
+                locomotion = ActorLocomotionState.ACTOR_LOCOMOTION_STATE_SEATED
+                crewRole = ActorCrewRole.ACTOR_CREW_ROLE_GUNNER
+                seatName = "Top Manned Turret"
+                vehicleType = VehicleType.VEHICLE_TYPE_SPACESHIP
+                vehicleName = "Aegis Redeemer"
+                vehicleClassName = "AEGS_Redeemer"
+                vehicleManufacturer = "Aegis Dynamics"
+                masterMode = VehicleMasterMode.VEHICLE_MASTER_MODE_SCM
+                operatorMode = ActorOperatorMode.ACTOR_OPERATOR_MODE_TURRET
+                vtolDeployed = false
+                doorsOpen = false
+                doorsLocked = true
+                lightsOn = true
+                nvgEnabled = true
+                pendingEvent = GameEvent.GameEventType.GAME_EVENT_TYPE_ACTOR_ENTER_SEAT
+            }
             "demo_mode_ground" -> {
                 locomotion = ActorLocomotionState.ACTOR_LOCOMOTION_STATE_SEATED
                 crewRole = ActorCrewRole.ACTOR_CREW_ROLE_PILOT
@@ -426,8 +460,14 @@ class DemoTelemetrySimulator {
         val h2Fuel = (0.86f - ((t * 0.0005).toFloat() % 0.35f)).coerceIn(0.05f, 1f)
         val qtFuel = 0.74f
 
-        val hitActive = isSpaceship && operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_COMBAT && (seq % 160) in 10..26
-        val missileWarn = isSpaceship && (operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_COMBAT || operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_MISSILE) && (seq % 240) in 60..95
+        val hitActive = isSpaceship &&
+            (operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_COMBAT || crewRole == ActorCrewRole.ACTOR_CREW_ROLE_GUNNER) &&
+            (seq % 160) in 10..26
+        val missileWarn = isSpaceship &&
+            (operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_COMBAT ||
+                operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_MISSILE ||
+                crewRole == ActorCrewRole.ACTOR_CREW_ROLE_GUNNER) &&
+            (seq % 240) in 60..95
         val shieldFront = if (powerShields) (0.78f - if (hitActive) 0.28f else 0.06f * abs(sin(t)).toFloat()).coerceIn(0.15f, 1f) else 0f
         val shieldBack = if (powerShields) 0.96f else 0f
         val shieldLeft = if (powerShields) (0.84f - 0.12f * abs(cos(t * 0.4)).toFloat()).coerceIn(0.2f, 1f) else 0f
@@ -573,20 +613,24 @@ class DemoTelemetrySimulator {
             vehicleBuilder.setQuantumTravel(qtBuilder)
         }
 
-        val weaponsFrame = WeaponsFrame.newBuilder()
+        val weaponsFrameBuilder = WeaponsFrame.newBuilder()
             .setSettings(
                 WeaponsSettings.newBuilder()
                     .setStaggeredFire(staggeredFire)
-                    .setUseLagPips(false)
+                    .setUseLagPips(crewRole == ActorCrewRole.ACTOR_CREW_ROLE_GUNNER)
                     .setUseSinglePips(true)
+                    .setUseFadingPips(crewRole == ActorCrewRole.ACTOR_CREW_ROLE_GUNNER)
+                    .setPrecisionLines(crewRole == ActorCrewRole.ACTOR_CREW_ROLE_GUNNER)
                     .setGimbalsLocked(gimbalsLocked)
             )
             .setPresetIndex(0)
-            .setPresetName(if (operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_MISSILE) "MISSILE RACK" else "ALL WEAPONS")
-            .addWeapons(weapon("CF-337 Panther Repeater (L)", powerWeapons, powerWeapons && masterMode != VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION, true))
-            .addWeapons(weapon("CF-337 Panther Repeater (R)", powerWeapons, powerWeapons && masterMode != VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION, true))
-            .addWeapons(weapon("CF-227 Badger Turret (L)", powerWeapons, powerWeapons && masterMode != VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION, true))
-            .addWeapons(weapon("CF-227 Badger Turret (R)", powerWeapons, powerWeapons && masterMode != VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION, true))
+            .setPresetName(
+                when {
+                    crewRole == ActorCrewRole.ACTOR_CREW_ROLE_GUNNER -> "TOP TURRET"
+                    operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_MISSILE -> "MISSILE RACK"
+                    else -> "ALL WEAPONS"
+                }
+            )
             .addCountermeasures(
                 Countermeasures.newBuilder()
                     .setType(Countermeasures.CountermeasureType.COUNTERMEASURE_TYPE_DECOY)
@@ -597,7 +641,19 @@ class DemoTelemetrySimulator {
                     .setType(Countermeasures.CountermeasureType.COUNTERMEASURE_TYPE_NOISE)
                     .setAmount(noiseCount)
             )
-            .build()
+        val wpnReady = powerWeapons && masterMode != VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION
+        if (crewRole == ActorCrewRole.ACTOR_CREW_ROLE_GUNNER) {
+            weaponsFrameBuilder
+                .addWeapons(weapon("AD5B Ballistic Gatling (L)", powerWeapons, wpnReady, true))
+                .addWeapons(weapon("AD5B Ballistic Gatling (R)", powerWeapons, wpnReady, true))
+        } else {
+            weaponsFrameBuilder
+                .addWeapons(weapon("CF-337 Panther Repeater (L)", powerWeapons, wpnReady, true))
+                .addWeapons(weapon("CF-337 Panther Repeater (R)", powerWeapons, wpnReady, true))
+                .addWeapons(weapon("CF-227 Badger Turret (L)", powerWeapons, wpnReady, true))
+                .addWeapons(weapon("CF-227 Badger Turret (R)", powerWeapons, wpnReady, true))
+        }
+        val weaponsFrame = weaponsFrameBuilder.build()
 
         val contractBuilder = ActorContract.newBuilder().setRevision(1)
         if (seq == 1L || seq % 100 == 0L) {
@@ -702,7 +758,9 @@ class DemoTelemetrySimulator {
         if (locomotion == ActorLocomotionState.ACTOR_LOCOMOTION_STATE_SEATED) {
             builder.setVehicle(VehicleFrame.newBuilder().setState(vehicleBuilder))
             builder.setWeapons(weaponsFrame)
-            if (operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_TURRET) {
+            if (operatorMode == ActorOperatorMode.ACTOR_OPERATOR_MODE_TURRET ||
+                crewRole == ActorCrewRole.ACTOR_CREW_ROLE_GUNNER
+            ) {
                 builder.setTurret(TurretFrame.newBuilder().setLightAmplification(nvgEnabled))
             }
         }

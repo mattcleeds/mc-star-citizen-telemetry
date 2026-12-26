@@ -1,21 +1,141 @@
 ﻿<#
 .SYNOPSIS
-    Sideloads SC Telemetry MFD onto one or more USB-connected Android tablets (Android 8.1.0+)
+    Sideloads or updates SC Telemetry MFD onto one or more USB-connected Android tablets (Android 8.1.0+)
     and configures USB adb reverse tcp:2942 -> tcp:2942 on every connected tablet simultaneously.
 
 .EXAMPLE
     .\scripts\sideload-and-connect.ps1
+    .\scripts\sideload-and-connect.ps1 -UpdateIfOutdated -AllowNoDevices
     .\scripts\sideload-and-connect.ps1 -SkipInstall
     .\scripts\sideload-and-connect.ps1 -Serial 520011775ab294f9
 #>
 param(
     [switch]$SkipInstall,
+    [switch]$SkipBuild,
+    [switch]$UpdateIfOutdated,
+    [switch]$AllowNoDevices,
     [int]$Port = 2942,
     [string]$ApkPath = "",
     [string]$Serial = ""
 )
 
 $ErrorActionPreference = "Stop"
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+$PackageId = "com.sctelemetry.mfd"
+
+function Get-ExpectedAppVersion {
+    param([string]$RootDir)
+
+    $major = 1
+    $minor = 0
+    $patch = 1
+    $verFile = Join-Path $RootDir "version.json"
+    if (Test-Path $verFile) {
+        try {
+            $parsed = Get-Content -Path $verFile -Raw | ConvertFrom-Json
+            if ($null -ne $parsed.major) { $major = [int]$parsed.major }
+            if ($null -ne $parsed.minor) { $minor = [int]$parsed.minor }
+            if ($null -ne $parsed.patch) { $patch = [int]$parsed.patch }
+        } catch {}
+    }
+
+    $git = Get-Command git -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+    if ($git) {
+        try {
+            $isShallow = (& $git -C $RootDir rev-parse --is-shallow-repository 2>$null | Out-String).Trim()
+            if ($LASTEXITCODE -eq 0 -and $isShallow -eq "false") {
+                $countStr = (& $git -C $RootDir rev-list --count HEAD 2>$null | Out-String).Trim()
+                $countVal = 0
+                if ($LASTEXITCODE -eq 0 -and [int]::TryParse($countStr, [ref]$countVal) -and $countVal -gt 0) {
+                    $patch = $countVal
+                }
+            }
+        } catch {}
+    }
+
+    return @{
+        VersionCode = [Math]::Max(1, $patch)
+        VersionName = "$major.$minor.$patch"
+    }
+}
+
+function Get-ApkMetadataVersion {
+    param([string]$MetadataPath)
+
+    if (-not (Test-Path $MetadataPath)) { return $null }
+    try {
+        $meta = Get-Content -Path $MetadataPath -Raw | ConvertFrom-Json
+        if ($meta.elements -and $meta.elements.Count -gt 0) {
+            return @{
+                VersionCode = [int]$meta.elements[0].versionCode
+                VersionName = [string]$meta.elements[0].versionName
+            }
+        }
+    } catch {}
+    return $null
+}
+
+function Test-ApkNeedsRebuild {
+    param(
+        [string]$RootDir,
+        [string]$DebugApkPath,
+        [string]$MetadataPath,
+        [hashtable]$ExpectedVersion
+    )
+
+    if (-not (Test-Path $DebugApkPath)) { return $true }
+    $meta = Get-ApkMetadataVersion -MetadataPath $MetadataPath
+    if (-not $meta) { return $true }
+    if ($meta.VersionCode -ne $ExpectedVersion.VersionCode -or $meta.VersionName -ne $ExpectedVersion.VersionName) {
+        return $true
+    }
+
+    $apkTime = (Get-Item $DebugApkPath).LastWriteTimeUtc
+    $watchFiles = @(
+        (Join-Path $RootDir "version.json"),
+        (Join-Path $RootDir "app\build.gradle.kts")
+    )
+    foreach ($wf in $watchFiles) {
+        if ((Test-Path $wf) -and (Get-Item $wf).LastWriteTimeUtc -gt $apkTime) {
+            return $true
+        }
+    }
+
+    $srcDir = Join-Path $RootDir "app\src\main"
+    if (Test-Path $srcDir) {
+        $newer = Get-ChildItem -Path $srcDir -Recurse -File | Where-Object { $_.LastWriteTimeUtc -gt $apkTime } | Select-Object -First 1
+        if ($newer) { return $true }
+    }
+
+    return $false
+}
+
+function Get-InstalledTabletVersion {
+    param(
+        [string]$AdbExe,
+        [string]$DeviceSerial,
+        [string]$PkgName
+    )
+
+    $out = (& $AdbExe -s $DeviceSerial shell dumpsys package $PkgName 2>$null) -join "`n"
+    if ($out -match "versionCode=(\d+)") {
+        $code = [int]$Matches[1]
+        $name = ""
+        if ($out -match "versionName=([^\s\r\n]+)") {
+            $name = $Matches[1]
+        }
+        return @{
+            Installed   = $true
+            VersionCode = $code
+            VersionName = $name
+        }
+    }
+    return @{
+        Installed   = $false
+        VersionCode = -1
+        VersionName = ""
+    }
+}
 
 # Locate adb.exe
 $adb = Get-Command adb -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
@@ -24,6 +144,10 @@ if (-not $adb) {
     if (Test-Path $candidate) {
         $adb = $candidate
     } else {
+        if ($AllowNoDevices) {
+            Write-Warning "adb.exe not found; skipping USB Android tablet setup."
+            exit 0
+        }
         Write-Error "adb.exe not found. Ensure Android SDK platform-tools is installed at $env:LOCALAPPDATA\Android\Sdk\platform-tools"
         exit 1
     }
@@ -52,6 +176,10 @@ if ($unauthorizedSerials.Count -gt 0) {
 
 if ($Serial) {
     if ($authorizedSerials -notcontains $Serial) {
+        if ($AllowNoDevices) {
+            Write-Warning "Requested serial '$Serial' is not connected; skipping USB tablet setup."
+            exit 0
+        }
         Write-Error "Requested serial '$Serial' is not in the authorized devices list."
         exit 1
     }
@@ -61,16 +189,44 @@ if ($Serial) {
 }
 
 if ($targetSerials.Count -eq 0) {
+    if ($AllowNoDevices) {
+        Write-Host "No authorized USB Android tablets detected; continuing without USB setup." -ForegroundColor Yellow
+        exit 0
+    }
     Write-Error "No authorized Android devices detected. Approve USB debugging on your tablet(s) and re-run."
     exit 1
 }
 
+$apkRebuilt = $false
+$apkMeta = $null
+
 if (-not $SkipInstall) {
     if (-not $ApkPath) {
-        $debugApk = Join-Path $PSScriptRoot "..\app\build\outputs\apk\debug\app-debug.apk"
-        $releaseApk = Join-Path $PSScriptRoot "..\app\build\outputs\apk\release\app-release-unsigned.apk"
+        $debugApk = Join-Path $RepoRoot "app\build\outputs\apk\debug\app-debug.apk"
+        $debugMeta = Join-Path $RepoRoot "app\build\outputs\apk\debug\output-metadata.json"
+        $releaseApk = Join-Path $RepoRoot "app\build\outputs\apk\release\app-release-unsigned.apk"
+        $expectedVersion = Get-ExpectedAppVersion -RootDir $RepoRoot
+
+        if (-not $SkipBuild) {
+            if (Test-ApkNeedsRebuild -RootDir $RepoRoot -DebugApkPath $debugApk -MetadataPath $debugMeta -ExpectedVersion $expectedVersion) {
+                Write-Host ("Building updated Android APK (v{0})..." -f $expectedVersion.VersionName) -ForegroundColor Cyan
+                Push-Location $RepoRoot
+                try {
+                    & .\gradlew.bat assembleDebug
+                    if ($LASTEXITCODE -ne 0) {
+                        Write-Error "Gradle assembleDebug failed (exit code $LASTEXITCODE)."
+                        exit 1
+                    }
+                    $apkRebuilt = $true
+                } finally {
+                    Pop-Location
+                }
+            }
+        }
+
         if (Test-Path $debugApk) {
             $ApkPath = $debugApk
+            $apkMeta = Get-ApkMetadataVersion -MetadataPath $debugMeta
         } elseif (Test-Path $releaseApk) {
             $ApkPath = $releaseApk
         } else {
@@ -86,12 +242,29 @@ foreach ($dev in $targetSerials) {
     Write-Host "=== Configuring tablet: $dev ===" -ForegroundColor Cyan
 
     if (-not $SkipInstall) {
-        Write-Host "Installing APK: $ApkPath" -ForegroundColor Green
-        & $adb -s $dev install -r $ApkPath
-        if ($LASTEXITCODE -ne 0) {
-            Write-Warning "adb install failed on $dev (exit code $LASTEXITCODE)."
-            $failed += $dev
-            continue
+        $installed = Get-InstalledTabletVersion -AdbExe $adb -DeviceSerial $dev -PkgName $PackageId
+        $shouldInstall = $true
+
+        if ($UpdateIfOutdated -and -not $apkRebuilt -and $installed.Installed -and $apkMeta) {
+            if ($installed.VersionCode -eq $apkMeta.VersionCode -and $installed.VersionName -eq $apkMeta.VersionName) {
+                $shouldInstall = $false
+                Write-Host ("SC Telemetry MFD v{0} is already up to date on {1}." -f $installed.VersionName, $dev) -ForegroundColor Green
+            }
+        }
+
+        if ($shouldInstall) {
+            $targetVerLabel = if ($apkMeta) { "v$($apkMeta.VersionName)" } else { (Split-Path -Leaf $ApkPath) }
+            if ($installed.Installed -and $installed.VersionName) {
+                Write-Host ("Updating SC Telemetry MFD on {0} (v{1} -> {2})..." -f $dev, $installed.VersionName, $targetVerLabel) -ForegroundColor Green
+            } else {
+                Write-Host ("Installing SC Telemetry MFD ({0}) on {1}..." -f $targetVerLabel, $dev) -ForegroundColor Green
+            }
+            & $adb -s $dev install -r -d $ApkPath
+            if ($LASTEXITCODE -ne 0) {
+                Write-Warning "adb install failed on $dev (exit code $LASTEXITCODE). If signing keys differ, run 'adb -s $dev uninstall $PackageId' once and retry."
+                $failed += $dev
+                continue
+            }
         }
     }
 
@@ -114,4 +287,3 @@ Write-Host ("Ready on {0} tablet(s)!" -f $targetSerials.Count) -ForegroundColor 
 Write-Host "On each tablet:"
 Write-Host "  1. Open 'SC Telemetry MFD'"
 Write-Host "  2. Tap CONNECT -> tap 'USB (127.0.0.1)' -> paste your Star Citizen Telemetry Passphrase"
-Write-Host "  3. Put each tablet on a different MFD tab (e.g. FLIGHT, COMBAT, DECK, VITALS)!"

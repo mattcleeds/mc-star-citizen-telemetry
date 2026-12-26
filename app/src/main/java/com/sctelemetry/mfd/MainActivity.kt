@@ -431,16 +431,20 @@ class MainActivity : AppCompatActivity() {
             when (situational.topRight) {
                 TopRightPanelMode.VEHICLE_MINING,
                 TopRightPanelMode.VEHICLE_SALVAGE,
-                TopRightPanelMode.VEHICLE_SCANNING -> PillTone.AMBER
+                TopRightPanelMode.VEHICLE_SCANNING,
+                TopRightPanelMode.GUNNER_DEFENSE -> PillTone.AMBER
                 TopRightPanelMode.ON_FOOT_EXPANDED ->
                     if (onFootCombatActive) PillTone.RED else PillTone.GREEN
                 else -> PillTone.CYAN
             }
         )
 
+        val gunfireActive = frame.hasForceFeedback() &&
+            frame.forceFeedback.gunfire > SituationalContextResolver.GUNFIRE_COMBAT_THRESHOLD
+
         if (functionMode == AppFunctionMode.MFD) {
             renderFixedPlayerStrip(actor, game)
-            renderTopLeftQuarter(situational, vehicle, actor)
+            renderTopLeftQuarter(situational, vehicle, weapons, turret, actor, gunfireActive)
             renderTopRightQuarter(situational, vehicle, weapons, turret, actor, blinkOn)
             renderBottomPanel(snapshot, vehicle, actor, game)
         } else {
@@ -550,12 +554,30 @@ class MainActivity : AppCompatActivity() {
     private fun renderTopLeftQuarter(
         situational: SituationalSnapshot,
         vehicle: VehicleState?,
-        actor: ActorFrame?
+        weapons: WeaponsFrame?,
+        turret: TurretFrame?,
+        actor: ActorFrame?,
+        gunfireActive: Boolean
     ) {
         val mfd = binding.viewMfd
         val showVitals = situational.topLeft == TopLeftPanelMode.VITALS
+        val showCopilot = situational.topLeft == TopLeftPanelMode.COPILOT_MFD
+        val showGunner = situational.topLeft == TopLeftPanelMode.GUNNER_MFD
+        val showPilot = !showVitals && !showCopilot && !showGunner
+
         mfd.tlVitals.visibility = if (showVitals) View.VISIBLE else View.GONE
-        mfd.tlVehicleMfd.visibility = if (showVitals) View.GONE else View.VISIBLE
+        mfd.tlVehicleMfd.visibility = if (showPilot) View.VISIBLE else View.GONE
+        mfd.tlCopilotMfd.root.visibility = if (showCopilot) View.VISIBLE else View.GONE
+        mfd.tlGunnerMfd.root.visibility = if (showGunner) View.VISIBLE else View.GONE
+
+        if (showCopilot) {
+            renderTopLeftCopilot(situational, vehicle, actor)
+            return
+        }
+        if (showGunner) {
+            renderTopLeftGunner(vehicle, weapons, turret, actor, gunfireActive)
+            return
+        }
 
         if (showVitals) {
             val vitals = actor?.takeIf { it.hasVitals() }?.vitals
@@ -714,6 +736,260 @@ class MainActivity : AppCompatActivity() {
         setPillStyle(mfd.pillMfdLamp, if (lampOn) PillTone.AMBER else PillTone.OFF)
     }
 
+    private fun renderTopLeftCopilot(
+        situational: SituationalSnapshot,
+        vehicle: VehicleState?,
+        actor: ActorFrame?
+    ) {
+        val mfd = binding.viewMfd.tlCopilotMfd
+        val aState = actor?.takeIf { it.hasState() }?.state
+        val vTypeLabel = TelemetryFormatters.formatVehicleType(situational.vehicleType)
+        mfd.tvCopilotTlHeader.text = "$vTypeLabel • COPILOT"
+
+        val opMode = if (aState != null && aState.hasOperatorMode()) aState.operatorMode else null
+        val opText = if (opMode != null) TelemetryFormatters.formatOperatorMode(opMode) else "STANDBY"
+        val opActive = opMode != null &&
+            opMode != sc.game.telemetry.v1.Types.ActorOperatorMode.ACTOR_OPERATOR_MODE_UNSPECIFIED &&
+            opMode != sc.game.telemetry.v1.Types.ActorOperatorMode.ACTOR_OPERATOR_MODE_INACTIVE
+        mfd.tvCopilotOpBadge.text = if (opText == "---") "OP: STANDBY" else "OP: $opText"
+        setPillStyle(mfd.tvCopilotOpBadge, if (opActive) PillTone.CYAN else PillTone.OFF)
+
+        val flight = vehicle?.takeIf { it.hasFlight() }?.flight
+        val inst = flight?.takeIf { it.hasInstruments() }?.instruments
+        val fState = flight?.takeIf { it.hasState() }?.state
+        val pwr = vehicle?.takeIf { it.hasPower() }?.power
+
+        if (inst != null) {
+            mfd.tvCopilotSpeed.text = String.format(Locale.US, "%.0f m/s", inst.speed)
+            mfd.tvCopilotVsi.text = String.format(Locale.US, "VSI %+.0f", inst.verticalSpeedIndicator)
+            mfd.tvCopilotHeading.text = String.format(Locale.US, "%03d°", inst.heading.roundToInt() % 360)
+            mfd.tvCopilotGForce.text = if (inst.hasGMeter()) {
+                String.format(Locale.US, "%.1f G", inst.gMeter.current)
+            } else "--- G"
+            mfd.tvCopilotAlt.text = if (inst.hasAltitude()) {
+                TelemetryFormatters.formatDistance(inst.altitude.toDouble())
+            } else "SPACE"
+            mfd.tvCopilotRadarAlt.text = "RDR ${TelemetryFormatters.formatDistance(inst.radarAltitude.toDouble())}"
+
+            mfd.barCopilotH2.setGauge(
+                "H2 FUEL",
+                TelemetryFormatters.formatPercent(inst.hydrogenFuel),
+                inst.hydrogenFuel,
+                if (inst.hydrogenFuel < 0.2f) colorRed else colorCyan
+            )
+            if (inst.hasQuantumFuel()) {
+                mfd.barCopilotQt.setGauge(
+                    "QT FUEL",
+                    TelemetryFormatters.formatPercent(inst.quantumFuel),
+                    inst.quantumFuel,
+                    if (inst.quantumFuel < 0.15f) colorAmber else colorPurple
+                )
+            } else {
+                mfd.barCopilotQt.setGauge("QT FUEL", "N/A", 0f, colorTextMuted)
+            }
+        } else {
+            mfd.tvCopilotSpeed.text = "--- m/s"
+            mfd.tvCopilotVsi.text = "VSI ---"
+            mfd.tvCopilotHeading.text = "---°"
+            mfd.tvCopilotGForce.text = "--- G"
+            mfd.tvCopilotAlt.text = "---"
+            mfd.tvCopilotRadarAlt.text = "RDR ---"
+            mfd.barCopilotH2.setGauge("H2 FUEL", "---", 0f, colorTextMuted)
+            mfd.barCopilotQt.setGauge("QT FUEL", "---", 0f, colorTextMuted)
+        }
+
+        val mm = vehicle?.takeIf { it.hasMasterMode() }?.masterMode
+        if (mm != null) {
+            mfd.tvCopilotMasterMode.text = TelemetryFormatters.formatMasterMode(mm.mode, mm.spooled)
+            mfd.tvCopilotMasterMode.setTextColor(
+                when {
+                    !mm.spooled -> colorAmber
+                    mm.mode == VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION -> colorPurple
+                    else -> colorCyan
+                }
+            )
+        } else {
+            mfd.tvCopilotMasterMode.text = "---"
+            mfd.tvCopilotMasterMode.setTextColor(colorTextMuted)
+        }
+        mfd.tvCopilotSeatName.text = aState?.seatName?.ifBlank { "COPILOT" }?.uppercase(Locale.US) ?: "COPILOT"
+
+        val qt = vehicle?.takeIf { it.hasQuantumTravel() }?.quantumTravel
+        if (qt != null) {
+            mfd.tvCopilotQtState.text = TelemetryFormatters.formatQuantumState(qt.state)
+            setPillStyle(
+                mfd.tvCopilotQtState,
+                when (qt.state) {
+                    QuantumTravelState.QUANTUM_TRAVEL_STATE_TRAVELING -> PillTone.GREEN
+                    QuantumTravelState.QUANTUM_TRAVEL_STATE_ALIGNING,
+                    QuantumTravelState.QUANTUM_TRAVEL_STATE_IDLE -> PillTone.CYAN
+                    QuantumTravelState.QUANTUM_TRAVEL_STATE_COOLDOWN -> PillTone.AMBER
+                    else -> PillTone.OFF
+                }
+            )
+            mfd.tvCopilotQtDest.text = if (qt.hasDestination()) "DEST: ${qt.destination.displayName}" else "DEST: NO TARGET"
+            val parts = mutableListOf(
+                "SPL ${TelemetryFormatters.formatPercent(qt.spoolRatio)}",
+                "CAL ${TelemetryFormatters.formatPercent(qt.calibrationRatio)}"
+            )
+            if (qt.hasEtaSeconds()) parts.add("ETA ${TelemetryFormatters.formatEta(qt.etaSeconds)}")
+            if (qt.hasRemainingDistanceM()) parts.add(TelemetryFormatters.formatDistance(qt.remainingDistanceM))
+            mfd.tvCopilotQtProgress.text = parts.joinToString(" • ")
+        } else {
+            mfd.tvCopilotQtState.text = "NO QDRV"
+            setPillStyle(mfd.tvCopilotQtState, PillTone.OFF)
+            mfd.tvCopilotQtDest.text = "DEST: NO QUANTUM DRIVE"
+            mfd.tvCopilotQtProgress.text = "QUANTUM SYSTEM UNAVAILABLE"
+        }
+
+        // Full 9-bus power matrix
+        setBoolPill(mfd.pillCopilotPwrPlant, pwr?.powerplants == true)
+        setBoolPill(mfd.pillCopilotPwrEng, pwr?.engines == true)
+        setBoolPill(mfd.pillCopilotPwrWpn, pwr?.weapons == true)
+        setBoolPill(mfd.pillCopilotPwrCool, pwr?.coolers == true)
+        setBoolPill(mfd.pillCopilotPwrSens, pwr?.sensors == true)
+        setBoolPill(mfd.pillCopilotPwrShdGen, pwr?.shieldGenerators == true)
+        setBoolPill(mfd.pillCopilotPwrShdEmt, pwr?.shieldEmitters == true)
+        setBoolPill(mfd.pillCopilotPwrLife, pwr?.lifeSupport == true)
+        setBoolPill(mfd.pillCopilotPwrGrav, pwr?.gravityGenerators == true)
+
+        // Ship utility & access row
+        val gear = fState?.takeIf { it.hasGear() }?.gear
+        mfd.pillCopilotGear.text = "GEAR ${TelemetryFormatters.formatDeployment(gear)}"
+        setPillStyle(
+            mfd.pillCopilotGear,
+            when (gear) {
+                VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED -> PillTone.GREEN
+                VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING,
+                VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING -> PillTone.AMBER
+                else -> PillTone.OFF
+            }
+        )
+
+        val doors = vehicle?.takeIf { it.hasDoors() }?.doors
+        val doorsOpen = doors?.openState == VehicleDoorState.DoorOpenState.DOOR_OPEN_STATE_OPENED
+        mfd.pillCopilotDoors.text = when (doors?.openState) {
+            VehicleDoorState.DoorOpenState.DOOR_OPEN_STATE_OPENED -> "DOORS OPEN"
+            VehicleDoorState.DoorOpenState.DOOR_OPEN_STATE_CLOSED -> "DOORS SHUT"
+            else -> "DOORS ---"
+        }
+        setPillStyle(mfd.pillCopilotDoors, if (doorsOpen) PillTone.RED else if (doors != null) PillTone.GREEN else PillTone.OFF)
+
+        val doorsLocked = doors?.lockState == VehicleDoorState.DoorLockState.DOOR_LOCK_STATE_LOCKED
+        mfd.pillCopilotLocks.text = when (doors?.lockState) {
+            VehicleDoorState.DoorLockState.DOOR_LOCK_STATE_LOCKED -> "LOCKED"
+            VehicleDoorState.DoorLockState.DOOR_LOCK_STATE_UNLOCKED -> "UNLOCKED"
+            else -> "LOCKS ---"
+        }
+        setPillStyle(mfd.pillCopilotLocks, if (doorsLocked) PillTone.CYAN else if (doors != null) PillTone.AMBER else PillTone.OFF)
+
+        val lights = vehicle?.lightsEnabled == true
+        mfd.pillCopilotLights.text = if (lights) "LIGHTS ON" else "LIGHTS"
+        setPillStyle(mfd.pillCopilotLights, if (lights) PillTone.AMBER else PillTone.OFF)
+    }
+
+    private fun renderTopLeftGunner(
+        vehicle: VehicleState?,
+        weapons: WeaponsFrame?,
+        turret: TurretFrame?,
+        actor: ActorFrame?,
+        gunfireActive: Boolean
+    ) {
+        val mfd = binding.viewMfd.tlGunnerMfd
+        val aState = actor?.takeIf { it.hasState() }?.state
+        val opMode = if (aState != null && aState.hasOperatorMode()) aState.operatorMode else null
+        val opText = if (opMode != null) TelemetryFormatters.formatOperatorMode(opMode) else "TURRET"
+        mfd.tvGunnerOpBadge.text = if (opText == "---") "OP: TURRET" else "OP: $opText"
+        setPillStyle(mfd.tvGunnerOpBadge, PillTone.AMBER)
+
+        val seatLabel = aState?.seatName?.ifBlank { "MANNED TURRET" }?.uppercase(Locale.US) ?: "MANNED TURRET"
+        mfd.tvGunnerSeatName.text = seatLabel
+
+        val mm = vehicle?.takeIf { it.hasMasterMode() }?.masterMode?.mode
+        val inNavMode = mm == VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION
+
+        if (weapons != null) {
+            val total = weapons.weaponsCount
+            val ready = weapons.weaponsList.count { it.readyToFire }
+            val powered = weapons.weaponsList.count { it.isPowered }
+
+            mfd.tvGunnerReadyCount.text = "$ready / $total READY"
+            mfd.tvGunnerReadyCount.setTextColor(
+                when {
+                    total == 0 -> colorTextMuted
+                    ready == total -> colorGreen
+                    ready > 0 || powered > 0 -> colorAmber
+                    else -> colorRed
+                }
+            )
+            mfd.tvGunnerPreset.text = "PRESET #${weapons.presetIndex + 1}: ${weapons.presetName.ifBlank { "TURRET" }}"
+
+            when {
+                gunfireActive -> {
+                    mfd.tvGunnerFiringBadge.text = "FIRING"
+                    setPillStyle(mfd.tvGunnerFiringBadge, PillTone.RED)
+                }
+                inNavMode -> {
+                    mfd.tvGunnerFiringBadge.text = "NAV SAFE"
+                    setPillStyle(mfd.tvGunnerFiringBadge, PillTone.AMBER)
+                }
+                ready > 0 -> {
+                    mfd.tvGunnerFiringBadge.text = "ARMED"
+                    setPillStyle(mfd.tvGunnerFiringBadge, PillTone.GREEN)
+                }
+                powered > 0 -> {
+                    mfd.tvGunnerFiringBadge.text = "POWERED"
+                    setPillStyle(mfd.tvGunnerFiringBadge, PillTone.AMBER)
+                }
+                else -> {
+                    mfd.tvGunnerFiringBadge.text = "OFFLINE"
+                    setPillStyle(mfd.tvGunnerFiringBadge, PillTone.OFF)
+                }
+            }
+
+            if (total > 0) {
+                mfd.tvGunnerWeaponsList.text = weapons.weaponsList.take(6).joinToString("\n") { w ->
+                    val tag = when {
+                        w.readyToFire -> "[RDY]"
+                        w.isPowered -> "[PWR]"
+                        else -> "[OFF]"
+                    }
+                    val grp = if (w.containedInPreset) "*" else " "
+                    "$grp$tag ${w.name}"
+                }
+            } else {
+                mfd.tvGunnerWeaponsList.text = "No turret weapons reported"
+            }
+
+            val ws = if (weapons.hasSettings()) weapons.settings else null
+            setBoolPill(mfd.pillGunnerStagger, ws?.staggeredFire == true)
+            setBoolPill(mfd.pillGunnerGimbal, ws?.gimbalsLocked == true)
+            setBoolPill(mfd.pillGunnerLagPip, ws?.useLagPips == true)
+            setBoolPill(mfd.pillGunnerSinglePip, ws?.useSinglePips == true)
+            setBoolPill(mfd.pillGunnerFadePip, ws?.useFadingPips == true)
+            setBoolPill(mfd.pillGunnerPrecLines, ws?.precisionLines == true)
+            setBoolPill(mfd.pillGunnerMagUi, ws?.magnifiedUi == true)
+        } else {
+            mfd.tvGunnerReadyCount.text = "--- READY"
+            mfd.tvGunnerReadyCount.setTextColor(colorTextMuted)
+            mfd.tvGunnerPreset.text = "PRESET: ---"
+            mfd.tvGunnerFiringBadge.text = if (inNavMode) "NAV SAFE" else "STANDBY"
+            setPillStyle(mfd.tvGunnerFiringBadge, if (inNavMode) PillTone.AMBER else PillTone.OFF)
+            mfd.tvGunnerWeaponsList.text = "Waiting for turret weapons telemetry"
+            setBoolPill(mfd.pillGunnerStagger, false)
+            setBoolPill(mfd.pillGunnerGimbal, false)
+            setBoolPill(mfd.pillGunnerLagPip, false)
+            setBoolPill(mfd.pillGunnerSinglePip, false)
+            setBoolPill(mfd.pillGunnerFadePip, false)
+            setBoolPill(mfd.pillGunnerPrecLines, false)
+            setBoolPill(mfd.pillGunnerMagUi, false)
+        }
+
+        val fSet = vehicle?.takeIf { it.hasFlight() }?.flight?.takeIf { it.hasSettings() }?.settings
+        val lampOn = turret?.lightAmplification == true || fSet?.flightLightAmplification == true
+        setPillStyle(mfd.pillGunnerLamp, if (lampOn) PillTone.AMBER else PillTone.OFF)
+    }
+
     private fun renderTopRightQuarter(
         situational: SituationalSnapshot,
         vehicle: VehicleState?,
@@ -731,7 +1007,9 @@ class MainActivity : AppCompatActivity() {
         val showMine = mode == TopRightPanelMode.VEHICLE_MINING
         val showSalv = mode == TopRightPanelMode.VEHICLE_SALVAGE
         val showRefuel = mode == TopRightPanelMode.VEHICLE_REFUEL
-        val showCombat = !showOnFoot && !showNav && !showScan && !showMine && !showSalv && !showRefuel
+        val showCopilot = mode == TopRightPanelMode.COPILOT_TACTICAL
+        val showGunner = mode == TopRightPanelMode.GUNNER_DEFENSE
+        val showCombat = !showOnFoot && !showNav && !showScan && !showMine && !showSalv && !showRefuel && !showCopilot && !showGunner
 
         mfd.trOnFootExpanded.visibility = if (showOnFoot) View.VISIBLE else View.GONE
         mfd.trCombatScm.visibility = if (showCombat) View.VISIBLE else View.GONE
@@ -740,6 +1018,8 @@ class MainActivity : AppCompatActivity() {
         mfd.trMiningMode.visibility = if (showMine) View.VISIBLE else View.GONE
         mfd.trSalvageMode.visibility = if (showSalv) View.VISIBLE else View.GONE
         mfd.trRefuelMode.visibility = if (showRefuel) View.VISIBLE else View.GONE
+        mfd.trCopilotTactical.root.visibility = if (showCopilot) View.VISIBLE else View.GONE
+        mfd.trGunnerDefense.root.visibility = if (showGunner) View.VISIBLE else View.GONE
 
         when {
             showOnFoot -> renderTopRightOnFoot(actor)
@@ -748,6 +1028,8 @@ class MainActivity : AppCompatActivity() {
             showMine -> renderTopRightMining(vehicle, actor)
             showSalv -> renderTopRightSalvage(vehicle, actor, blinkOn)
             showRefuel -> renderTopRightRefuel(vehicle)
+            showCopilot -> renderTopRightCopilot(vehicle, weapons, turret, actor, blinkOn)
+            showGunner -> renderTopRightGunner(vehicle, weapons, turret, blinkOn)
             else -> renderTopRightCombat(mode, vehicle, weapons, turret, blinkOn)
         }
     }
@@ -1170,6 +1452,247 @@ class MainActivity : AppCompatActivity() {
         applyInAirAndDoorPills(mfd.pillRefuelInAir, mfd.pillRefuelDoorOpen, vehicle)
     }
 
+    private fun renderTopRightCopilot(
+        vehicle: VehicleState?,
+        weapons: WeaponsFrame?,
+        turret: TurretFrame?,
+        actor: ActorFrame?,
+        blinkOn: Boolean
+    ) {
+        val mfd = binding.viewMfd.trCopilotTactical
+        updateCompactShieldHull(mfd.shieldHullCopilot, vehicle)
+
+        val shields = vehicle?.takeIf { it.hasShields() }?.shields
+        val shTxt = if (shields != null) TelemetryFormatters.formatPercent(shields.level) else "N/A"
+        val hlTxt = if (vehicle?.hasHealth() == true) TelemetryFormatters.formatPercent(vehicle.health) else "N/A"
+        mfd.tvCopilotShieldSummary.text = "SHD $shTxt   HULL $hlTxt"
+
+        val flight = vehicle?.takeIf { it.hasFlight() }?.flight
+        val inst = flight?.takeIf { it.hasInstruments() }?.instruments
+        val fState = flight?.takeIf { it.hasState() }?.state
+        val fSet = flight?.takeIf { it.hasSettings() }?.settings
+        val aState = actor?.takeIf { it.hasState() }?.state
+
+        applyAvailabilityPill(mfd.pillCopilotCoupled, "CPLD", "DCPL", fSet?.takeIf { it.hasIfcsCoupled() }?.ifcsCoupled)
+        val vtol = fState?.takeIf { it.hasVtol() }?.vtol
+        mfd.pillCopilotVtol.text = "VTOL ${TelemetryFormatters.formatDeployment(vtol)}"
+        setPillStyle(
+            mfd.pillCopilotVtol,
+            if (vtol == VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED) PillTone.CYAN else PillTone.OFF
+        )
+        if (inst != null && inst.hasBoost()) {
+            val b = inst.boost
+            mfd.pillCopilotBoost.text = "BST ${TelemetryFormatters.formatPercent(b.reserves)}"
+            setPillStyle(
+                mfd.pillCopilotBoost,
+                when {
+                    b.critical -> PillTone.RED
+                    b.engaged -> PillTone.AMBER
+                    else -> PillTone.GREEN
+                }
+            )
+        } else {
+            mfd.pillCopilotBoost.text = "BST ---"
+            setPillStyle(mfd.pillCopilotBoost, PillTone.OFF)
+        }
+        val lampOn = turret?.lightAmplification == true || fSet?.flightLightAmplification == true
+        setPillStyle(mfd.pillCopilotLamp, if (lampOn) PillTone.AMBER else PillTone.OFF)
+
+        if (weapons != null) {
+            var decoys = 0
+            var noise = 0
+            for (cm in weapons.countermeasuresList) {
+                when (cm.type) {
+                    Countermeasures.CountermeasureType.COUNTERMEASURE_TYPE_DECOY -> decoys += cm.amount
+                    Countermeasures.CountermeasureType.COUNTERMEASURE_TYPE_NOISE -> noise += cm.amount
+                    else -> Unit
+                }
+            }
+            mfd.tvCopilotCountermeasures.text = "DECOY:$decoys  NOISE:$noise"
+        } else {
+            mfd.tvCopilotCountermeasures.text = "D:-- N:--"
+        }
+
+        if (weapons != null && weapons.weaponsCount > 0) {
+            mfd.tvCopilotPresetOrSeat.text = "PRESET #${weapons.presetIndex + 1}: ${weapons.presetName.ifBlank { "STATION" }}"
+            mfd.tvCopilotWeaponsOrSystems.text = weapons.weaponsList.take(6).joinToString("\n") { w ->
+                val tag = when {
+                    w.readyToFire -> "[RDY]"
+                    w.isPowered -> "[PWR]"
+                    else -> "[OFF]"
+                }
+                val grp = if (w.containedInPreset) "*" else " "
+                "$grp$tag ${w.name}"
+            }
+        } else {
+            val seatLabel = aState?.seatName?.ifBlank { "COPILOT" }?.uppercase(Locale.US) ?: "COPILOT"
+            mfd.tvCopilotPresetOrSeat.text = "SEAT: $seatLabel"
+            val coreStr = if (fSet?.takeIf { it.hasIfcsCore() }?.ifcsCore?.active == true) "ON" else "OFF"
+            val gSafeStr = if (fSet?.takeIf { it.hasIfcsGSafe() }?.ifcsGSafe?.active == true) "ON" else "OFF"
+            val espStr = if (fSet?.takeIf { it.hasIfcsEsp() }?.ifcsEsp?.active == true) "ON" else "OFF"
+            val proxStr = if (fSet?.takeIf { it.hasIfcsProximityAssist() }?.ifcsProximityAssist?.active == true) "ON" else "OFF"
+            val gravStr = if (fSet?.takeIf { it.hasIfcsGravityCompensation() }?.ifcsGravityCompensation?.active == true) "ON" else "OFF"
+            val stabStr = if (fSet?.takeIf { it.hasIfcsStability() }?.ifcsStability?.active == true) "ON" else "OFF"
+            val atmoStr = if (inst != null) {
+                if (inst.atmosphericDensity > 0.001f) String.format(Locale.US, "%.2f kg/m³", inst.atmosphericDensity) else "VACUUM"
+            } else "---"
+            val peakGStr = if (inst != null && inst.hasGMeter()) String.format(Locale.US, "%.1fG", inst.gMeter.max) else "---"
+            mfd.tvCopilotWeaponsOrSystems.text = listOf(
+                "IFCS: CORE $coreStr • G-SAFE $gSafeStr • ESP $espStr",
+                "ASSIST: PROX $proxStr • GRAV $gravStr • STAB $stabStr",
+                "ATMO: $atmoStr • PEAK G: $peakGStr",
+                "STATION WEAPONS: NONE ASSIGNED"
+            ).joinToString("\n")
+        }
+
+        val ann = vehicle?.takeIf { it.hasAnnunciators() }?.annunciators
+        applyAnnunciator(mfd.annCopilotPwr, ann?.pwr, blinkOn)
+        applyAnnunciator(mfd.annCopilotWpn, ann?.wpn, blinkOn)
+        applyAnnunciator(mfd.annCopilotThr, ann?.thr, blinkOn)
+        applyAnnunciator(mfd.annCopilotShld, ann?.shld, blinkOn)
+        applyAnnunciator(mfd.annCopilotCool, ann?.cool, blinkOn)
+        applyAnnunciator(mfd.annCopilotQdrv, ann?.qdrv, blinkOn)
+        applyAnnunciator(mfd.annCopilotRadr, ann?.radr, blinkOn)
+        applyAnnunciator(mfd.annCopilotProx, ann?.prox, blinkOn)
+        applyAnnunciator(mfd.annCopilotHit, ann?.hit, blinkOn)
+        applyAnnunciator(mfd.annCopilotMisl, ann?.misl, blinkOn)
+        applyInAirAndDoorPills(mfd.annCopilotInAir, mfd.annCopilotDoorOpen, vehicle)
+    }
+
+    private fun renderTopRightGunner(
+        vehicle: VehicleState?,
+        weapons: WeaponsFrame?,
+        turret: TurretFrame?,
+        blinkOn: Boolean
+    ) {
+        val mfd = binding.viewMfd.trGunnerDefense
+        updateCompactShieldHull(mfd.shieldHullGunner, vehicle)
+
+        if (weapons != null) {
+            var decoys = 0
+            var noise = 0
+            for (cm in weapons.countermeasuresList) {
+                when (cm.type) {
+                    Countermeasures.CountermeasureType.COUNTERMEASURE_TYPE_DECOY -> decoys += cm.amount
+                    Countermeasures.CountermeasureType.COUNTERMEASURE_TYPE_NOISE -> noise += cm.amount
+                    else -> Unit
+                }
+            }
+            mfd.tvGunnerCountermeasures.text = "DECOY:$decoys  NOISE:$noise"
+        } else {
+            mfd.tvGunnerCountermeasures.text = "D:-- N:--"
+        }
+
+        val mm = vehicle?.takeIf { it.hasMasterMode() }?.masterMode
+        if (mm != null) {
+            mfd.tvGunnerMasterMode.text = TelemetryFormatters.formatMasterMode(mm.mode, mm.spooled)
+            setPillStyle(
+                mfd.tvGunnerMasterMode,
+                when {
+                    !mm.spooled || mm.mode == VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION -> PillTone.AMBER
+                    else -> PillTone.CYAN
+                }
+            )
+        } else {
+            mfd.tvGunnerMasterMode.text = "MODE ---"
+            setPillStyle(mfd.tvGunnerMasterMode, PillTone.OFF)
+        }
+
+        val shields = vehicle?.takeIf { it.hasShields() }?.shields
+        if (shields != null) {
+            mfd.tvGunnerShieldPct.text = "SHD ${TelemetryFormatters.formatPercent(shields.level)}"
+            mfd.tvGunnerShieldPct.setTextColor(
+                when {
+                    shields.level < 0.25f -> colorRed
+                    shields.level < 0.60f -> colorAmber
+                    else -> colorCyan
+                }
+            )
+        } else {
+            mfd.tvGunnerShieldPct.text = "SHD N/A"
+            mfd.tvGunnerShieldPct.setTextColor(colorTextMuted)
+        }
+
+        if (vehicle?.hasHealth() == true) {
+            mfd.tvGunnerHullPct.text = "HULL ${TelemetryFormatters.formatPercent(vehicle.health)}"
+            mfd.tvGunnerHullPct.setTextColor(
+                when {
+                    vehicle.health < 0.35f -> colorRed
+                    vehicle.health < 0.70f -> colorAmber
+                    else -> colorGreen
+                }
+            )
+        } else {
+            mfd.tvGunnerHullPct.text = "HULL N/A"
+            mfd.tvGunnerHullPct.setTextColor(colorTextMuted)
+        }
+
+        val ann = vehicle?.takeIf { it.hasAnnunciators() }?.annunciators
+        val mislAlert = ann?.misl == VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MAJOR_FLASHING ||
+            ann?.misl == VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MAJOR_ON ||
+            ann?.misl == VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MINOR_FLASHING
+        val hitAlert = ann?.hit == VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MAJOR_FLASHING ||
+            ann?.hit == VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MAJOR_ON ||
+            ann?.hit == VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MINOR_FLASHING
+        val proxAlert = ann?.prox == VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MINOR_FLASHING ||
+            ann?.prox == VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MINOR_ON ||
+            ann?.prox == VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MAJOR_FLASHING ||
+            ann?.prox == VehicleAnnunciator.AnnunciatorState.ANNUNCIATOR_STATE_MAJOR_ON
+
+        when {
+            mislAlert -> {
+                mfd.tvGunnerThreatStatus.text = "MISSILE LOCK!"
+                mfd.tvGunnerThreatStatus.setTextColor(if (blinkOn) colorRed else colorAmber)
+            }
+            hitAlert -> {
+                mfd.tvGunnerThreatStatus.text = "TAKING FIRE!"
+                mfd.tvGunnerThreatStatus.setTextColor(if (blinkOn) colorRed else colorAmber)
+            }
+            proxAlert -> {
+                mfd.tvGunnerThreatStatus.text = "PROXIMITY"
+                mfd.tvGunnerThreatStatus.setTextColor(colorAmber)
+            }
+            else -> {
+                mfd.tvGunnerThreatStatus.text = "ALL CLEAR"
+                mfd.tvGunnerThreatStatus.setTextColor(colorGreen)
+            }
+        }
+
+        val flight = vehicle?.takeIf { it.hasFlight() }?.flight
+        val inst = flight?.takeIf { it.hasInstruments() }?.instruments
+        val fSet = flight?.takeIf { it.hasSettings() }?.settings
+        val lampOn = turret?.lightAmplification == true || fSet?.flightLightAmplification == true
+        mfd.tvGunnerLampStatus.text = if (lampOn) "LAMP ON" else "LAMP OFF"
+        mfd.tvGunnerLampStatus.setTextColor(if (lampOn) colorAmber else colorTextMuted)
+
+        if (inst != null) {
+            mfd.tvGunnerHostSpeed.text = String.format(Locale.US, "%.0f m/s", inst.speed)
+            mfd.tvGunnerHostHeading.text = String.format(Locale.US, "HDG %03d°", inst.heading.roundToInt() % 360)
+            val gText = if (inst.hasGMeter()) String.format(Locale.US, "%.1f G", inst.gMeter.current) else "--- G"
+            val boostOrRdr = if (inst.hasBoost() && inst.boost.engaged) {
+                "BOOST ON"
+            } else {
+                "RDR ${TelemetryFormatters.formatDistance(inst.radarAltitude.toDouble())}"
+            }
+            mfd.tvGunnerHostGForce.text = "$gText  •  $boostOrRdr"
+        } else {
+            mfd.tvGunnerHostSpeed.text = "--- m/s"
+            mfd.tvGunnerHostHeading.text = "HDG ---°"
+            mfd.tvGunnerHostGForce.text = "--- G  •  RDR ---"
+        }
+
+        applyAnnunciator(mfd.annGunnerWpn, ann?.wpn, blinkOn)
+        applyAnnunciator(mfd.annGunnerShld, ann?.shld, blinkOn)
+        applyAnnunciator(mfd.annGunnerPwr, ann?.pwr, blinkOn)
+        applyAnnunciator(mfd.annGunnerCool, ann?.cool, blinkOn)
+        applyAnnunciator(mfd.annGunnerRadr, ann?.radr, blinkOn)
+        applyAnnunciator(mfd.annGunnerHit, ann?.hit, blinkOn)
+        applyAnnunciator(mfd.annGunnerMisl, ann?.misl, blinkOn)
+        applyAnnunciator(mfd.annGunnerProx, ann?.prox, blinkOn)
+        applyAnnunciator(mfd.annGunnerThr, ann?.thr, blinkOn)
+        applyInAirAndDoorPills(mfd.annGunnerInAir, mfd.annGunnerDoorOpen, vehicle)
+    }
+
     private fun renderBottomPanel(
         snapshot: TelemetrySnapshot,
         vehicle: VehicleState?,
@@ -1354,6 +1877,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showConnectionDialog() {
         val view = layoutInflater.inflate(R.layout.dialog_connection, null)
+        view.findViewById<TextView>(R.id.tvDialogVersion).text = BuildConfig.APP_VERSION_DISPLAY
         val etHost = view.findViewById<EditText>(R.id.etHost)
         val etPort = view.findViewById<EditText>(R.id.etPort)
         val etPass = view.findViewById<EditText>(R.id.etPassphrase)
@@ -1532,6 +2056,8 @@ class MainActivity : AppCompatActivity() {
             "demo_mode_scan",
             "demo_mode_mining",
             "demo_mode_salvage",
+            "demo_mode_copilot",
+            "demo_mode_gunner",
             "demo_mode_ground",
             "demo_mode_gravlev",
             "demo_mode_on_foot",
