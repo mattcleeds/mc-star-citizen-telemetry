@@ -65,7 +65,7 @@ A companion **Multi-Function Display (MFD)** and **Touch Controls Deck** for **S
 1. Open the **Bridge Control Center** on your PC and connect to Star Citizen at least once so it loads and caches the game's live action list.
 2. Switch to the **CONTROLS EDITOR** tab.
 3. Pick any situation on the left (or enable the optional **Copilot** / **Gunner** seat overrides), then toggle **PIN** or **MAIN** on any action, rename button labels, and organize sections.
-4. Click **SAVE & LIVE SYNC** to update all connected iPads/browsers immediately, or **SAVE & SYNC USB** to also push the layout to USB-connected Android tablets.
+4. Click **SAVE & SYNC ALL** to save your layout, live-sync all connected iPads/browsers immediately, and push it to all connected USB Android tablets at once.
 
 ---
 

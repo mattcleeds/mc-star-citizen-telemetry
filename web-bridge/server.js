@@ -275,6 +275,7 @@ function createBridgeServer(options = {}) {
   const seenAuthorizedSerials = new Set();
   let usbStartupTimer = null;
   let usbPollTimer = null;
+  let usbStateClearTimer = null;
   let isClosing = false;
 
   function getActualPort() {
@@ -282,12 +283,25 @@ function createBridgeServer(options = {}) {
   }
 
   function setUsbUpdateState(nextState, shouldBroadcast = true) {
+    if (usbStateClearTimer) {
+      clearTimeout(usbStateClearTimer);
+      usbStateClearTimer = null;
+    }
     lastUsbUpdateState = {
       ...nextState,
       updatedAt: new Date().toISOString()
     };
     if (shouldBroadcast) {
       broadcast({ type: 'usbUpdateStatus', data: lastUsbUpdateState });
+    }
+    if (nextState.state !== 'updating' && nextState.message) {
+      usbStateClearTimer = setTimeout(() => {
+        usbStateClearTimer = null;
+        if (lastUsbUpdateState.state !== 'updating') {
+          lastUsbUpdateState = { state: 'idle', message: '', updatedAt: '', results: [] };
+        }
+      }, 10000);
+      if (usbStateClearTimer.unref) usbStateClearTimer.unref();
     }
   }
 
@@ -679,6 +693,7 @@ function createBridgeServer(options = {}) {
         res.end(JSON.stringify({ ok: false, error: 'Shutdown is only allowed from the local PC.' }));
         return;
       }
+      broadcast({ type: 'shutdown' });
       res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ ok: true }));
       setTimeout(async () => {
@@ -924,6 +939,10 @@ function createBridgeServer(options = {}) {
       if (usbPollTimer) {
         clearInterval(usbPollTimer);
         usbPollTimer = null;
+      }
+      if (usbStateClearTimer) {
+        clearTimeout(usbStateClearTimer);
+        usbStateClearTimer = null;
       }
       if (flushTimer) {
         clearTimeout(flushTimer);

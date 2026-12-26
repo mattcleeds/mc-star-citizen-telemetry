@@ -51,6 +51,8 @@
   let ws = null;
   let wsRetryTimer = null;
   let toastTimer = null;
+  let usbBannerTimer = null;
+  let isShuttingDown = false;
   let bridgeInfo = null;
   let bridgeStatus = { type: 'DISCONNECTED' };
   let liveActionsState = { actions: [], loading: false, error: null };
@@ -72,6 +74,42 @@
     el.className = `toast ${tone}`;
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.add('hidden'), 4200);
+  }
+
+  function clearUsbBanner() {
+    if (usbBannerTimer) {
+      clearTimeout(usbBannerTimer);
+      usbBannerTimer = null;
+    }
+    const banner = $('usbStatusBanner');
+    if (banner) {
+      banner.classList.add('hidden');
+      banner.textContent = '';
+    }
+  }
+
+  function showUsbBanner(message, tone = 'ok', autoClearMs = 10000) {
+    const banner = $('usbStatusBanner');
+    if (!banner) return;
+    if (usbBannerTimer) {
+      clearTimeout(usbBannerTimer);
+      usbBannerTimer = null;
+    }
+    if (!message) {
+      banner.classList.add('hidden');
+      banner.textContent = '';
+      return;
+    }
+    banner.classList.remove('hidden', 'ok', 'warn', 'err');
+    banner.classList.add(tone);
+    banner.textContent = message;
+    if (autoClearMs > 0) {
+      usbBannerTimer = setTimeout(() => {
+        usbBannerTimer = null;
+        banner.classList.add('hidden');
+        banner.textContent = '';
+      }, autoClearMs);
+    }
   }
 
   function setPillTone(el, tone) {
@@ -205,7 +243,6 @@
 
   function renderUsbUpdateState(state, showToastFeedback = true) {
     if (!state) return;
-    const banner = $('usbStatusBanner');
     const updateBtn = $('btnUpdateUsbTablets');
     if (updateBtn) {
       updateBtn.disabled = state.state === 'updating';
@@ -213,26 +250,32 @@
     }
 
     if (!state.message) {
-      if (state.state === 'idle') banner.classList.add('hidden');
+      if (state.state === 'idle') clearUsbBanner();
       return;
     }
 
-    banner.classList.remove('hidden', 'ok', 'warn', 'err');
-    let tone = 'ok';
+    // Ignore stale completed messages (>10s old) on reconnect/reload
+    let autoClearMs = 10000;
     if (state.state === 'updating') {
-      banner.classList.add('warn');
+      autoClearMs = 0;
+    } else if (state.updatedAt) {
+      const ageMs = Date.now() - Date.parse(state.updatedAt);
+      if (Number.isFinite(ageMs) && ageMs >= 10000) {
+        clearUsbBanner();
+        return;
+      }
+      if (Number.isFinite(ageMs) && ageMs > 0) {
+        autoClearMs = Math.max(1000, 10000 - ageMs);
+      }
+    }
+
+    let tone = 'ok';
+    if (state.state === 'updating' || state.state === 'idle') {
       tone = 'warn';
     } else if (state.state === 'error') {
-      banner.classList.add('err');
       tone = 'err';
-    } else if (state.state === 'idle') {
-      banner.classList.add('warn');
-      tone = 'warn';
-    } else {
-      banner.classList.add('ok');
-      tone = 'ok';
     }
-    banner.textContent = state.message;
+    showUsbBanner(state.message, tone, autoClearMs);
 
     if (showToastFeedback) {
       showToast(state.message, tone);
@@ -384,11 +427,53 @@
     return data.layout;
   }
 
+  async function saveAndSyncAll() {
+    const saveBtn = $('btnSaveAndSync');
+    const quickBtn = $('btnQuickSyncUsb');
+    const panelBtn = $('btnSyncUsbPanel');
+    if (saveBtn) saveBtn.disabled = true;
+    if (quickBtn) quickBtn.disabled = true;
+    if (panelBtn) panelBtn.disabled = true;
+    try {
+      await saveControlsLayoutToServer();
+
+      // Also push to any connected USB Android tablets without failing the save when none are attached
+      let usbData = null;
+      try {
+        const res = await fetch('/api/usb/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        });
+        usbData = await res.json();
+      } catch (_) {}
+
+      if (usbData && usbData.ok && usbData.syncedCount > 0) {
+        const msg = `Saved & synced live to Wi-Fi clients + ${usbData.syncedCount} USB tablet(s)!`;
+        showUsbBanner(`Synced controls layout & adb reverse to ${usbData.syncedCount} USB tablet(s)!`, 'ok', 10000);
+        showToast(msg, 'ok');
+        await refreshUsbDevices();
+      } else if (usbData && usbData.error && /unauthorized|failed/i.test(usbData.error)) {
+        showUsbBanner(usbData.error, 'warn', 10000);
+        showToast(`Saved & synced live to Wi-Fi clients (USB: ${usbData.error})`, 'warn');
+        await refreshUsbDevices();
+      } else {
+        showToast('Saved & synced live to all connected clients!', 'ok');
+      }
+    } catch (err) {
+      showToast(err.message, 'err');
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+      if (quickBtn) quickBtn.disabled = false;
+      if (panelBtn) panelBtn.disabled = false;
+    }
+  }
+
   async function syncUsbNow(includeDraftSave) {
-    const banner = $('usbStatusBanner');
+    const saveBtn = $('btnSaveAndSync');
     $('btnQuickSyncUsb').disabled = true;
     $('btnSyncUsbPanel').disabled = true;
-    $('btnSaveAndUsb').disabled = true;
+    if (saveBtn) saveBtn.disabled = true;
     try {
       const payload = includeDraftSave ? { layout: draftLayout } : {};
       const res = await fetch('/api/usb/sync', {
@@ -401,16 +486,13 @@
         draftLayout.updatedAt = data.layoutUpdatedAt;
         markDirty(false);
       }
-      banner.classList.remove('hidden', 'ok', 'warn', 'err');
       if (data.ok) {
         const msg = `Synced controls layout & adb reverse to ${data.syncedCount} USB tablet(s)!`;
-        banner.textContent = msg;
-        banner.classList.add('ok');
+        showUsbBanner(msg, 'ok', 10000);
         showToast(msg, 'ok');
       } else {
         const msg = data.error || 'USB sync failed';
-        banner.textContent = msg;
-        banner.classList.add('warn');
+        showUsbBanner(msg, 'warn', 10000);
         showToast(msg, 'warn');
       }
       await refreshUsbDevices();
@@ -419,7 +501,7 @@
     } finally {
       $('btnQuickSyncUsb').disabled = false;
       $('btnSyncUsbPanel').disabled = false;
-      $('btnSaveAndUsb').disabled = false;
+      if (saveBtn) saveBtn.disabled = false;
     }
   }
 
@@ -1018,6 +1100,14 @@
         case 'usbUpdateStatus':
           renderUsbUpdateState(msg.data, true);
           break;
+        case 'shutdown':
+          isShuttingDown = true;
+          if (wsRetryTimer) {
+            clearTimeout(wsRetryTimer);
+            wsRetryTimer = null;
+          }
+          try { window.close(); } catch (_) {}
+          break;
         case 'snapshot':
           latestSnapshot = msg.data;
           renderSnapshotSummary();
@@ -1026,6 +1116,7 @@
     };
 
     ws.onclose = () => {
+      if (isShuttingDown) return;
       $('statusDot').style.color = 'var(--red)';
       $('statusSubtitle').textContent = 'BRIDGE SERVER STOPPED — RECONNECTING...';
       wsRetryTimer = setTimeout(connectWebSocket, 1800);
@@ -1227,16 +1318,7 @@
     showToast('Requested fresh ListTriggerableActions from Star Citizen.', 'ok');
   });
 
-  $('btnSaveLive').addEventListener('click', async () => {
-    try {
-      await saveControlsLayoutToServer();
-      showToast('Controls layout saved & synced live to all WebSocket clients!', 'ok');
-    } catch (err) {
-      showToast(err.message, 'err');
-    }
-  });
-
-  $('btnSaveAndUsb').addEventListener('click', () => syncUsbNow(true));
+  $('btnSaveAndSync').addEventListener('click', saveAndSyncAll);
 
   $('chkEnableCustom').addEventListener('change', () => {
     if (!draftLayout.situations) draftLayout.situations = {};
@@ -1313,7 +1395,7 @@
         draftLayout = cloneLayout(parsed);
         markDirty(true);
         renderEditorAll();
-        showToast('Imported controls layout — click SAVE & LIVE SYNC to apply.', 'ok');
+        showToast('Imported controls layout — click SAVE & SYNC ALL to apply.', 'ok');
       } catch (err) {
         showToast(`Invalid JSON: ${err.message}`, 'err');
       }
