@@ -10,3 +10,8 @@ captures/
 *.jks
 web-bridge/node_modules/
 web-bridge/config.json
+web-bridge/controls-layout.json
+web-bridge/live-actions-cache.json
+web-bridge/gui-profile/
+installer/dist/
+controls-export/

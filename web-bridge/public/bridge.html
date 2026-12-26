@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#060B10" />
+  <title>SC Telemetry MFD — Bridge Control Center</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="stylesheet" href="/bridge.css" />
+</head>
+<body>
+  <!-- TOP APPLICATION BAR -->
+  <header class="top-bar">
+    <div class="brand-group">
+      <span id="statusDot" class="status-dot">●</span>
+      <div>
+        <div class="brand-title">SC TELEMETRY MFD <span class="brand-sep">•</span> BRIDGE CONTROL CENTER</div>
+        <div id="statusSubtitle" class="brand-sub">CONNECTING TO LOCAL BRIDGE...</div>
+      </div>
+      <span id="versionBadge" class="pill pill-off">v---</span>
+    </div>
+
+    <nav class="nav-tabs" role="tablist">
+      <button id="tabOverview" class="tab-btn active" type="button">OVERVIEW &amp; SETUP</button>
+      <button id="tabEditor" class="tab-btn" type="button">CONTROLS EDITOR</button>
+    </nav>
+
+    <div class="top-actions">
+      <button id="btnQuickSyncUsb" class="btn btn-cyan" type="button" title="Push controls layout & map adb reverse on all USB Android tablets">SYNC USB</button>
+      <button id="btnOpenMfd" class="btn" type="button" title="Open the live MFD / Controls display in a browser window">OPEN MFD</button>
+      <button id="btnQuitBridge" class="btn btn-danger" type="button" title="Stop the local Web Bridge server">QUIT</button>
+    </div>
+  </header>
+
+  <div id="toastBar" class="toast hidden"></div>
+
+  <!-- ===================== TAB 1: OVERVIEW & SETUP ===================== -->
+  <main id="viewOverview" class="view-container">
+    <div class="overview-grid">
+      <!-- CARD 1: STAR CITIZEN CONNECTION -->
+      <section class="card">
+        <div class="card-header">
+          <span class="card-title">STAR CITIZEN TELEMETRY LINK</span>
+          <span id="connStatusPill" class="pill pill-off">DISCONNECTED</span>
+        </div>
+
+        <div class="live-telemetry-strip">
+          <div class="stat-cell">
+            <span class="stat-label">VEHICLE / STATE</span>
+            <span id="statVehicle" class="stat-val">---</span>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-label">SEAT / SITUATION</span>
+            <span id="statSituation" class="stat-val">---</span>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-label">WEB CLIENTS</span>
+            <span id="statClients" class="stat-val">0</span>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-label">ACTIONS CATALOG</span>
+            <span id="statActions" class="stat-val">0</span>
+          </div>
+        </div>
+
+        <div class="form-row two-col">
+          <div class="field">
+            <label for="scHost">Star Citizen PC Host</label>
+            <input id="scHost" type="text" value="127.0.0.1" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="scPort">gRPC Port</label>
+            <input id="scPort" type="number" min="1024" max="65535" value="2942" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="scPassphrase">Game Telemetry Passphrase (Options &gt; Comms, FOIP, VR)</label>
+          <input id="scPassphrase" type="password" placeholder="Paste passphrase from Star Citizen" autocomplete="off" />
+        </div>
+
+        <div class="form-row two-col">
+          <div class="field">
+            <label for="uiFpsCap">UI Refresh Cap (5–30 FPS)</label>
+            <input id="uiFpsCap" type="number" min="5" max="30" value="15" />
+          </div>
+          <div class="field">
+            <label for="demoCycleSec">Demo Cycle Interval (sec)</label>
+            <input id="demoCycleSec" type="number" min="2" max="120" value="8" />
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button id="btnConnect" class="btn btn-cyan" type="button">CONNECT</button>
+          <button id="btnSaveSettings" class="btn" type="button">SAVE SETTINGS</button>
+          <button id="btnToggleDemo" class="btn btn-amber" type="button">START DEMO</button>
+          <button id="btnDisconnect" class="btn" type="button">DISCONNECT</button>
+        </div>
+      </section>
+
+      <!-- CARD 2: IPAD / WI-FI BROWSER ACCESS + QR CODE -->
+      <section class="card">
+        <div class="card-header">
+          <span class="card-title">IPAD / TABLET WI-FI ACCESS</span>
+          <span id="localUrlPill" class="pill pill-cyan">http://127.0.0.1:8080</span>
+        </div>
+
+        <p class="card-note">
+          Scan the QR code on your iPad or open one of the LAN addresses below in Safari, then tap
+          <b>Share &rarr; Add to Home Screen</b> for full-screen MFD mode. Layout changes saved in the Controls Editor sync live over WebSocket.
+        </p>
+
+        <div class="wifi-split">
+          <div id="qrBox" class="qr-box">
+            <div class="qr-placeholder">Loading QR...</div>
+          </div>
+          <div class="lan-list-col">
+            <div class="section-sub">AVAILABLE LAN ADDRESSES</div>
+            <div id="lanEndpointsList" class="lan-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CARD 3: USB ANDROID TABLETS + QUICK SYNC -->
+      <section class="card card-span-2">
+        <div class="card-header">
+          <span class="card-title">USB-CONNECTED ANDROID TABLETS</span>
+          <div class="btn-row compact">
+            <button id="btnRefreshUsb" class="btn" type="button">REFRESH USB</button>
+            <button id="btnSyncUsbPanel" class="btn btn-green" type="button">SYNC CONTROLS TO USB</button>
+          </div>
+        </div>
+
+        <p class="card-note">
+          Clicking <b>SYNC CONTROLS TO USB</b> pushes your custom <code>controls-layout.json</code> directly to every connected USB Android tablet
+          and ensures <code>adb reverse tcp:2942</code> is active — tablets hot-reload the updated controls within ~2 seconds without rebuilding the APK.
+        </p>
+
+        <div id="usbStatusBanner" class="usb-banner hidden"></div>
+        <div id="usbDevicesList" class="usb-devices-grid">
+          <div class="empty-note">Checking connected USB tablets...</div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ===================== TAB 2: VISUAL CONTROLS EDITOR ===================== -->
+  <main id="viewEditor" class="view-container hidden">
+    <!-- EDITOR TOOLBAR -->
+    <div class="editor-toolbar">
+      <div class="editor-toolbar-left">
+        <span id="editorSourceBadge" class="pill pill-off">ACTIONS: 0</span>
+        <button id="btnEditorRefreshActions" class="btn" type="button">REFRESH FROM SC</button>
+        <span id="editorDirtyBadge" class="pill pill-green">SYNCED</span>
+      </div>
+      <div class="editor-toolbar-right">
+        <button id="btnExportJson" class="btn" type="button">EXPORT JSON</button>
+        <button id="btnImportJson" class="btn" type="button">IMPORT JSON</button>
+        <input id="inputImportJson" type="file" accept=".json,application/json" class="hidden" />
+        <button id="btnSaveLive" class="btn btn-cyan" type="button">SAVE &amp; LIVE SYNC</button>
+        <button id="btnSaveAndUsb" class="btn btn-green" type="button">SAVE &amp; SYNC USB</button>
+      </div>
+    </div>
+
+    <!-- EDITOR BODY: SIDEBAR + 2-PANE WORKSPACE -->
+    <div class="editor-body">
+      <!-- LEFT SIDEBAR: SITUATIONS -->
+      <aside class="situation-sidebar">
+        <div class="sidebar-group-label">SITUATIONS</div>
+        <div id="situationListMain" class="situation-list"></div>
+        <div class="sidebar-group-label optional">OPTIONAL SEAT OVERRIDES</div>
+        <div id="situationListSeats" class="situation-list"></div>
+      </aside>
+
+      <!-- MAIN EDITOR WORKSPACE -->
+      <section class="editor-workspace">
+        <!-- SITUATION HEADER -->
+        <div class="situation-bar">
+          <div class="situation-bar-title">
+            <span id="activeSitTitle" class="sit-heading">Ship — SCM Combat / Stealth</span>
+            <span id="activeSitId" class="sit-id">VEHICLE_SCM_COMBAT</span>
+          </div>
+
+          <div class="situation-bar-controls">
+            <label class="toggle-wrap">
+              <input id="chkEnableCustom" type="checkbox" />
+              <span id="lblEnableCustom">Use Custom Layout</span>
+            </label>
+
+            <select id="selCopyFrom" class="select-input" title="Copy layout from another situation">
+              <option value="">Copy from...</option>
+            </select>
+
+            <button id="btnResetSituation" class="btn" type="button">RESET TO AUTO</button>
+          </div>
+        </div>
+
+        <div id="seatOverrideNote" class="seat-override-note hidden"></div>
+
+        <!-- 2-PANE SPLIT: AVAILABLE ACTIONS PICKER | ACTIVE LAYOUT ORGANIZER -->
+        <div class="editor-panes">
+          <!-- PANE A: AVAILABLE ACTIONS -->
+          <div class="editor-pane">
+            <div class="pane-header">
+              <span class="pane-title">AVAILABLE ACTIONS</span>
+              <span id="pickerCount" class="pane-meta">0 shown</span>
+            </div>
+
+            <div class="picker-filters">
+              <input id="inputActionSearch" type="text" placeholder="Search action_name, label, or category..." />
+              <select id="selCategoryFilter" class="select-input">
+                <option value="">All Categories</option>
+              </select>
+            </div>
+
+            <div class="picker-toggles">
+              <label class="mini-check"><input id="chkHideEmotes" type="checkbox" checked /> Hide Emotes</label>
+              <label class="mini-check"><input id="chkOnlyUnselected" type="checkbox" /> Only Unselected</label>
+              <span id="targetSectionHint" class="target-hint">Target section: ---</span>
+            </div>
+
+            <div id="availableActionsList" class="picker-list"></div>
+          </div>
+
+          <!-- PANE B: ACTIVE LAYOUT (PINNED + MAIN SECTIONS) -->
+          <div class="editor-pane">
+            <div class="pane-header">
+              <span class="pane-title">ACTIVE LAYOUT PREVIEW</span>
+              <button id="btnAddSection" class="btn btn-cyan btn-sm" type="button">+ ADD SECTION</button>
+            </div>
+
+            <div class="layout-scroll">
+              <!-- PINNED FAVOURITES -->
+              <div class="layout-block pinned-block">
+                <div class="layout-block-header">
+                  <span class="layout-block-title">PINNED FAVOURITES BAR</span>
+                  <span id="pinnedCountBadge" class="pane-meta">0 items</span>
+                </div>
+                <div id="pinnedEditorList" class="chip-list"></div>
+              </div>
+
+              <!-- MAIN SECTIONS -->
+              <div id="sectionsEditorList" class="sections-stack"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/controls-catalog.js"></script>
+  <script src="/bridge.js"></script>
+</body>
+</html>

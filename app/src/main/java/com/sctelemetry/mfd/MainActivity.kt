@@ -27,8 +27,10 @@ import com.sctelemetry.mfd.data.TelemetryRepository
 import com.sctelemetry.mfd.data.TelemetrySnapshot
 import com.sctelemetry.mfd.databinding.ActivityMainBinding
 import com.sctelemetry.mfd.ui.ControlsCatalog
+import com.sctelemetry.mfd.ui.ControlsLayoutStore
 import com.sctelemetry.mfd.ui.ControlsSituation
 import com.sctelemetry.mfd.ui.ControlsSubPage
+import com.sctelemetry.mfd.ui.CustomControlsLayout
 import com.sctelemetry.mfd.ui.DeckBuilder
 import com.sctelemetry.mfd.ui.SituationalContextResolver
 import com.sctelemetry.mfd.ui.SituationalSnapshot
@@ -75,8 +77,11 @@ class MainActivity : AppCompatActivity() {
     private var lastSituational: SituationalSnapshot = SituationalContextResolver.resolve(null, false)
 
     // Dirty-tracking so Controls grid/pinned bar only rebuilds when state actually changes
-    private var lastBuiltControlsKey: Triple<ControlsSubPage, ControlsSituation, ActionsState>? = null
-    private var lastBuiltPinnedKey: Pair<ControlsSituation, ActionsState>? = null
+    private var customControlsLayout: CustomControlsLayout? = null
+    private var lastLayoutStamp: Long = Long.MIN_VALUE
+    private var lastLayoutPollMs: Long = 0L
+    private var lastBuiltControlsKey: String? = null
+    private var lastBuiltPinnedKey: String? = null
     private var lastRenderedEvents: List<com.sctelemetry.mfd.data.EventLogEntry>? = null
 
     private var colorCyan = 0
@@ -141,6 +146,7 @@ class MainActivity : AppCompatActivity() {
         setupHeaderButtons()
         setupControlsPanel()
         setupCompactShieldViews()
+        refreshCustomControlsLayout(force = true)
         updateCycleModesButton()
         applyFunctionMode(functionMode, persist = false)
         selectControlsSubPage(controlsSubPage)
@@ -171,6 +177,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        refreshCustomControlsLayout(force = true)
         observeRepository()
         uiHandler.removeCallbacks(refreshTick)
         uiHandler.post(refreshTick)
@@ -1821,7 +1828,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun refreshCustomControlsLayout(force: Boolean): Boolean {
+        val now = SystemClock.uptimeMillis()
+        if (!force && (now - lastLayoutPollMs) < 1500L) return false
+        lastLayoutPollMs = now
+        val stamp = ControlsLayoutStore.getCurrentStamp(this)
+        if (!force && stamp == lastLayoutStamp) return false
+        lastLayoutStamp = stamp
+        customControlsLayout = ControlsLayoutStore.load(this)
+        return true
+    }
+
     private fun updateControlsView(forceRebuild: Boolean) {
+        val layoutChanged = refreshCustomControlsLayout(force = forceRebuild)
+        val rebuild = forceRebuild || layoutChanged
         val ctrl = binding.viewControls
         val frame = TelemetryRepository.getLatestSnapshot().frame
         val situational = SituationalContextResolver.resolve(frame, onFootCombatActive)
@@ -1840,22 +1860,31 @@ class MainActivity : AppCompatActivity() {
             setPillStyle(ctrl.btnOnFootCombatToggle, if (onFootCombatActive) PillTone.RED else PillTone.OFF)
         }
 
-        val pinnedKey = situational.controlsSituation to lastActionsState
-        if (forceRebuild || pinnedKey != lastBuiltPinnedKey) {
+        val layoutTag = "${lastLayoutStamp}|${customControlsLayout?.updatedAt.orEmpty()}"
+        val actionsTag = "${lastActionsState.loading}|${lastActionsState.error.orEmpty()}|${lastActionsState.actions.size}"
+        val pinnedKey = "${situational.controlsSituation}|${situational.seatRole}|$layoutTag|$actionsTag"
+        if (rebuild || pinnedKey != lastBuiltPinnedKey) {
             lastBuiltPinnedKey = pinnedKey
-            val pinned = ControlsCatalog.resolvePinnedActions(lastActionsState.actions, situational.controlsSituation)
+            val pinned = ControlsCatalog.resolvePinnedActions(
+                actions = lastActionsState.actions,
+                situation = situational.controlsSituation,
+                customLayout = customControlsLayout,
+                seatRole = situational.seatRole
+            )
             DeckBuilder.populatePinnedBar(this, ctrl.pinnedActionsContainer, pinned) { name, holdMs ->
                 TelemetryRepository.triggerAction(name, holdMs)
             }
         }
 
-        val gridKey = Triple(controlsSubPage, situational.controlsSituation, lastActionsState)
-        if (forceRebuild || gridKey != lastBuiltControlsKey) {
+        val gridKey = "${controlsSubPage}|${situational.controlsSituation}|${situational.seatRole}|$layoutTag|$actionsTag"
+        if (rebuild || gridKey != lastBuiltControlsKey) {
             lastBuiltControlsKey = gridKey
             val sections = ControlsCatalog.buildSections(
                 subPage = controlsSubPage,
                 actions = lastActionsState.actions,
-                situation = situational.controlsSituation
+                situation = situational.controlsSituation,
+                customLayout = customControlsLayout,
+                seatRole = situational.seatRole
             )
             val emptyMsg = when (controlsSubPage) {
                 ControlsSubPage.EMOTES ->

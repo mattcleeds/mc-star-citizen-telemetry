@@ -7,13 +7,26 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 const { TelemetryBridge } = require('./lib/grpc-bridge');
 const { resolveAppVersion } = require('./lib/version');
+const { listUsbDevices, syncControlsToUsb } = require('./lib/usb-sync');
+const { generateQrSvg } = require('./lib/qr-svg');
 
 const BRIDGE_DIR = __dirname;
 const REPO_ROOT = path.resolve(BRIDGE_DIR, '..');
-const PROTO_ROOT = path.join(REPO_ROOT, 'app', 'src', 'main', 'proto');
-const ASSETS_ROOT = path.join(REPO_ROOT, 'app', 'src', 'main', 'assets');
+const PROTO_ROOT = fs.existsSync(path.join(BRIDGE_DIR, 'proto'))
+  ? path.join(BRIDGE_DIR, 'proto')
+  : path.join(REPO_ROOT, 'app', 'src', 'main', 'proto');
+const ASSETS_ROOT = fs.existsSync(path.join(BRIDGE_DIR, 'assets'))
+  ? path.join(BRIDGE_DIR, 'assets')
+  : path.join(REPO_ROOT, 'app', 'src', 'main', 'assets');
 const PUBLIC_DIR = path.join(BRIDGE_DIR, 'public');
-const CONFIG_PATH = path.join(BRIDGE_DIR, 'config.json');
+
+function resolveDataDir(overrideDir) {
+  if (overrideDir) return path.resolve(overrideDir);
+  if (process.env.SC_MFD_DATA_DIR && process.env.SC_MFD_DATA_DIR.trim()) {
+    return path.resolve(process.env.SC_MFD_DATA_DIR.trim());
+  }
+  return BRIDGE_DIR;
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -47,7 +60,7 @@ function parseCliArgs(argv) {
   return opts;
 }
 
-function loadConfig() {
+function loadConfig(configPath) {
   const defaults = {
     scHost: '127.0.0.1',
     scPort: 2942,
@@ -57,20 +70,135 @@ function loadConfig() {
     uiFpsCap: 15
   };
   try {
-    if (fs.existsSync(CONFIG_PATH)) {
-      const parsed = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+    if (fs.existsSync(configPath)) {
+      const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'));
       return { ...defaults, ...parsed };
     }
   } catch (_) {}
   return defaults;
 }
 
-function saveConfig(cfg) {
+function saveConfig(configPath, cfg) {
   try {
-    fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2), 'utf8');
+    fs.mkdirSync(path.dirname(configPath), { recursive: true });
+    fs.writeFileSync(configPath, JSON.stringify(cfg, null, 2), 'utf8');
   } catch (err) {
     console.warn('Could not save config.json:', err.message);
   }
+}
+
+function loadControlsLayout(layoutPath) {
+  const empty = { schemaVersion: 1, updatedAt: '', labels: {}, situations: {} };
+  try {
+    if (fs.existsSync(layoutPath)) {
+      const parsed = JSON.parse(fs.readFileSync(layoutPath, 'utf8'));
+      return normalizeControlsLayout(parsed);
+    }
+  } catch (_) {}
+  return empty;
+}
+
+function normalizeControlsLayout(raw) {
+  const out = {
+    schemaVersion: 1,
+    updatedAt: typeof (raw && raw.updatedAt) === 'string' ? raw.updatedAt : '',
+    labels: {},
+    situations: {}
+  };
+  if (raw && raw.labels && typeof raw.labels === 'object') {
+    for (const [k, v] of Object.entries(raw.labels)) {
+      const key = String(k || '').trim();
+      const val = String(v || '').trim();
+      if (key && val) out.labels[key] = val;
+    }
+  }
+  if (raw && raw.situations && typeof raw.situations === 'object') {
+    for (const [sitKey, entry] of Object.entries(raw.situations)) {
+      if (!entry || typeof entry !== 'object') continue;
+      const pinned = Array.isArray(entry.pinned)
+        ? [...new Set(entry.pinned.map((s) => String(s || '').trim()).filter(Boolean))]
+        : [];
+      const sections = Array.isArray(entry.sections)
+        ? entry.sections
+            .filter((s) => s && typeof s === 'object')
+            .map((s) => ({
+              title: String(s.title || 'CONTROLS').trim() || 'CONTROLS',
+              actions: Array.isArray(s.actions)
+                ? [...new Set(s.actions.map((a) => String(a || '').trim()).filter(Boolean))]
+                : []
+            }))
+        : [];
+      out.situations[String(sitKey).trim()] = {
+        enabled: Boolean(entry.enabled),
+        pinned,
+        sections
+      };
+    }
+  }
+  return out;
+}
+
+function saveControlsLayout(layoutPath, layout) {
+  const normalized = normalizeControlsLayout(layout);
+  normalized.updatedAt = new Date().toISOString();
+  fs.mkdirSync(path.dirname(layoutPath), { recursive: true });
+  fs.writeFileSync(layoutPath, JSON.stringify(normalized, null, 2), 'utf8');
+  return normalized;
+}
+
+function loadCachedLiveActions(cachePath) {
+  try {
+    if (fs.existsSync(cachePath)) {
+      const parsed = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+      if (Array.isArray(parsed.actions)) return parsed;
+    }
+  } catch (_) {}
+  return { updatedAt: '', actions: [] };
+}
+
+function saveCachedLiveActions(cachePath, actions) {
+  try {
+    const payload = { updatedAt: new Date().toISOString(), actions };
+    fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+    fs.writeFileSync(cachePath, JSON.stringify(payload, null, 2), 'utf8');
+    return payload;
+  } catch (_) {
+    return { updatedAt: '', actions };
+  }
+}
+
+function readJsonBody(req, maxBytes = 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on('data', (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(new Error('Request body too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8').trim();
+      if (!raw) {
+        resolve({});
+        return;
+      }
+      try {
+        resolve(JSON.parse(raw));
+      } catch (err) {
+        reject(new Error('Invalid JSON body'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function isLoopbackAddress(remoteAddress) {
+  const addr = String(remoteAddress || '');
+  return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
 }
 
 function getLanAddresses() {
@@ -99,7 +227,14 @@ function publicConfigView(cfg) {
 
 function createBridgeServer(options = {}) {
   const webPort = options.webPort !== undefined ? options.webPort : (Number(process.env.PORT) || 8080);
-  let config = loadConfig();
+  const dataDir = resolveDataDir(options.dataDir);
+  const configPath = path.join(dataDir, 'config.json');
+  const controlsLayoutPath = path.join(dataDir, 'controls-layout.json');
+  const liveActionsCachePath = path.join(dataDir, 'live-actions-cache.json');
+
+  let config = loadConfig(configPath);
+  let controlsLayout = loadControlsLayout(controlsLayoutPath);
+  let cachedLiveActions = loadCachedLiveActions(liveActionsCachePath);
 
   if (options.scHost) config.scHost = options.scHost;
   if (options.scPort) config.scPort = options.scPort;
@@ -109,10 +244,20 @@ function createBridgeServer(options = {}) {
   }
 
   const bridge = new TelemetryBridge(PROTO_ROOT);
-  const appVersion = resolveAppVersion(REPO_ROOT);
+  const appVersion = resolveAppVersion(fs.existsSync(path.join(BRIDGE_DIR, 'version.json')) ? BRIDGE_DIR : REPO_ROOT);
 
-  // HTTP server: serves PWA frontend + shared Android ship silhouette assets + health endpoint
-  const server = http.createServer((req, res) => {
+  function buildLanEndpoints() {
+    const actualPort = server.address() ? server.address().port : webPort;
+    return getLanAddresses().map((ip) => {
+      const url = `http://${ip.address}:${actualPort}`;
+      let qrSvg = '';
+      try { qrSvg = generateQrSvg(url); } catch (_) {}
+      return { name: ip.name, address: ip.address, url, qrSvg };
+    });
+  }
+
+  // HTTP server: serves PWA frontend + Bridge Control Center GUI + shared assets + REST APIs
+  const server = http.createServer(async (req, res) => {
     const reqUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const pathname = decodeURIComponent(reqUrl.pathname);
 
@@ -131,6 +276,95 @@ function createBridgeServer(options = {}) {
       return;
     }
 
+    if (pathname === '/api/bridge-info' && req.method === 'GET') {
+      const actualPort = server.address() ? server.address().port : webPort;
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(JSON.stringify({
+        version: appVersion,
+        port: actualPort,
+        localUrl: `http://127.0.0.1:${actualPort}`,
+        lanEndpoints: buildLanEndpoints(),
+        dataDir,
+        status: bridge.status,
+        config: publicConfigView(config),
+        actions: bridge.actionsState,
+        cachedLiveActions,
+        controlsLayout,
+        clients: wss ? wss.clients.size : 0,
+        framesReceived: bridge.latestSnapshot.receivedFrameCount
+      }));
+      return;
+    }
+
+    if (pathname === '/api/controls-layout' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(JSON.stringify(controlsLayout));
+      return;
+    }
+
+    if (pathname === '/api/controls-layout' && (req.method === 'PUT' || req.method === 'POST')) {
+      try {
+        const body = await readJsonBody(req);
+        controlsLayout = saveControlsLayout(controlsLayoutPath, body);
+        broadcast({ type: 'controlsLayout', data: controlsLayout });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, layout: controlsLayout }));
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+      return;
+    }
+
+    if (pathname === '/api/usb/devices' && req.method === 'GET') {
+      const info = await listUsbDevices(BRIDGE_DIR);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(JSON.stringify(info));
+      return;
+    }
+
+    if (pathname === '/api/usb/sync' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        if (body && body.layout && typeof body.layout === 'object') {
+          controlsLayout = saveControlsLayout(controlsLayoutPath, body.layout);
+          broadcast({ type: 'controlsLayout', data: controlsLayout });
+        } else if (!fs.existsSync(controlsLayoutPath)) {
+          controlsLayout = saveControlsLayout(controlsLayoutPath, controlsLayout);
+        }
+        const syncResult = await syncControlsToUsb({
+          bridgeDir: BRIDGE_DIR,
+          layoutFilePath: controlsLayoutPath,
+          port: config.scPort || 2942
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ...syncResult, layoutUpdatedAt: controlsLayout.updatedAt }));
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+      return;
+    }
+
+    if (pathname === '/api/shutdown' && req.method === 'POST') {
+      if (!isLoopbackAddress(req.socket && req.socket.remoteAddress)) {
+        res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'Shutdown is only allowed from the local PC.' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: true }));
+      setTimeout(async () => {
+        await close();
+        if (typeof options.onShutdown === 'function') {
+          options.onShutdown();
+        } else if (require.main === module) {
+          process.exit(0);
+        }
+      }, 150);
+      return;
+    }
+
     // Serve shared offline ship silhouettes directly from Android assets (zero duplication, BOM-stripped)
     if (pathname === '/assets/ship_silhouette_index.json' || pathname === '/assets/ship_silhouettes.json') {
       const assetName = path.basename(pathname);
@@ -146,7 +380,10 @@ function createBridgeServer(options = {}) {
       }
     }
 
-    let relPath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+    let relPath;
+    if (pathname === '/') relPath = 'index.html';
+    else if (pathname === '/bridge' || pathname === '/bridge/') relPath = 'bridge.html';
+    else relPath = pathname.replace(/^\/+/, '');
     const safePath = path.normalize(relPath).replace(/^(\.\.[/\\])+/, '');
     const fullPath = path.join(PUBLIC_DIR, safePath);
 
@@ -197,7 +434,14 @@ function createBridgeServer(options = {}) {
   }
 
   bridge.on('status', (status) => broadcast({ type: 'status', data: status }));
-  bridge.on('actions', (actions) => broadcast({ type: 'actions', data: actions }));
+  bridge.on('actions', (actions) => {
+    // Cache live Star Citizen actions so the Controls Editor remains usable even when SC is closed
+    if (bridge.status && bridge.status.type === 'CONNECTED' && Array.isArray(actions.actions) && actions.actions.length > 0) {
+      cachedLiveActions = saveCachedLiveActions(liveActionsCachePath, actions.actions);
+      broadcast({ type: 'cachedLiveActions', data: cachedLiveActions });
+    }
+    broadcast({ type: 'actions', data: actions });
+  });
   bridge.on('actionResult', (res) => broadcast({ type: 'actionResult', data: res }));
   bridge.on('snapshot', (snap) => scheduleSnapshotFlush(snap));
 
@@ -208,6 +452,8 @@ function createBridgeServer(options = {}) {
         version: appVersion,
         status: bridge.status,
         actions: bridge.actionsState,
+        cachedLiveActions,
+        controlsLayout,
         snapshot: bridge.latestSnapshot,
         config: publicConfigView(config)
       }
@@ -241,7 +487,7 @@ function createBridgeServer(options = {}) {
             demoCycleSeconds,
             uiFpsCap
           };
-          saveConfig(config);
+          saveConfig(configPath, config);
           broadcast({ type: 'config', data: publicConfigView(config) });
           bridge.connect({ host, port, passphrase });
           break;
@@ -262,8 +508,15 @@ function createBridgeServer(options = {}) {
             demoCycleSeconds,
             uiFpsCap
           };
-          saveConfig(config);
+          saveConfig(configPath, config);
           broadcast({ type: 'config', data: publicConfigView(config) });
+          break;
+        }
+        case 'saveControlsLayout': {
+          if (msg.layout && typeof msg.layout === 'object') {
+            controlsLayout = saveControlsLayout(controlsLayoutPath, msg.layout);
+            broadcast({ type: 'controlsLayout', data: controlsLayout });
+          }
           break;
         }
         case 'disconnect':
@@ -326,6 +579,7 @@ if (require.main === module) {
     console.log(`  SC TELEMETRY MFD — WEB BRIDGE ${app.appVersion.display}`);
     console.log('===============================================================');
     console.log(`  Local browser : http://127.0.0.1:${port}`);
+    console.log(`  Bridge GUI    : http://127.0.0.1:${port}/bridge`);
     if (lanIps.length > 0) {
       console.log('  iPad / Tablet : Open one of these in Safari / Chrome:');
       for (const ip of lanIps) {

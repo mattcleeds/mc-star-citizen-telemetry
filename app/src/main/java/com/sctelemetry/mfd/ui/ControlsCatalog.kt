@@ -35,10 +35,65 @@ object ControlsCatalog {
         "wave", "greet", "hello", "bow", "cheer", "clap", "thank", "welcome", "come"
     )
 
+    fun resolveEffectiveControlsKey(
+        situation: ControlsSituation,
+        seatRole: SeatRole = SeatRole.NONE,
+        customLayout: CustomControlsLayout? = null
+    ): String {
+        val map = customLayout?.situations
+        if (map != null) {
+            if (seatRole == SeatRole.COPILOT && map["VEHICLE_COPILOT"]?.enabled == true) {
+                return "VEHICLE_COPILOT"
+            }
+            if (seatRole == SeatRole.GUNNER && map["VEHICLE_GUNNER"]?.enabled == true) {
+                return "VEHICLE_GUNNER"
+            }
+        }
+        return situation.name
+    }
+
+    private fun getActiveCustomSituation(
+        situation: ControlsSituation,
+        seatRole: SeatRole,
+        customLayout: CustomControlsLayout?
+    ): CustomSituationLayout? {
+        val map = customLayout?.situations ?: return null
+        val key = resolveEffectiveControlsKey(situation, seatRole, customLayout)
+        val entry = map[key]
+        return if (entry != null && entry.enabled) entry else null
+    }
+
     fun resolvePinnedActions(
         actions: List<TriggerableAction>,
-        situation: ControlsSituation
+        situation: ControlsSituation,
+        customLayout: CustomControlsLayout? = null,
+        seatRole: SeatRole = SeatRole.NONE
     ): List<ControlButtonSpec> {
+        val labelOverrides = customLayout?.labels.orEmpty()
+        val customSit = getActiveCustomSituation(situation, seatRole, customLayout)
+        if (customSit != null) {
+            val byName = actions.associateBy { it.actionName }
+            val result = mutableListOf<ControlButtonSpec>()
+            val used = mutableSetOf<String>()
+            for (actionName in customSit.pinned) {
+                if (actionName.isBlank() || !used.add(actionName)) continue
+                val matched = byName[actionName]
+                val lower = actionName.lowercase(Locale.US)
+                val isWipe = lower == ACTION_WIPE_VISOR || (lower.contains("visor") && lower.contains("wipe"))
+                val label = labelOverrides[actionName]?.takeIf { it.isNotBlank() }
+                    ?: if (isWipe) "WIPE VISOR" else TelemetryFormatters.formatActionLabel(actionName)
+                result.add(
+                    ControlButtonSpec(
+                        actionName = actionName,
+                        label = label,
+                        holdable = matched?.holdable == true,
+                        highlighted = isWipe
+                    )
+                )
+            }
+            return result
+        }
+
         val result = mutableListOf<ControlButtonSpec>()
         val used = mutableSetOf<String>()
 
@@ -52,19 +107,21 @@ object ControlsCatalog {
             val matched = actions.firstOrNull { !used.contains(it.actionName) && matcher(it) }
             if (matched != null) {
                 used.add(matched.actionName)
+                val customLabel = labelOverrides[matched.actionName]?.takeIf { it.isNotBlank() }
                 result.add(
                     ControlButtonSpec(
                         actionName = matched.actionName,
-                        label = fallbackLabel,
+                        label = customLabel ?: fallbackLabel,
                         holdable = matched.holdable,
                         highlighted = highlighted
                     )
                 )
             } else if (fallbackName != null && used.add(fallbackName)) {
+                val customLabel = labelOverrides[fallbackName]?.takeIf { it.isNotBlank() }
                 result.add(
                     ControlButtonSpec(
                         actionName = fallbackName,
-                        label = fallbackLabel,
+                        label = customLabel ?: fallbackLabel,
                         holdable = fallbackHoldable,
                         highlighted = highlighted
                     )
@@ -143,17 +200,23 @@ object ControlsCatalog {
     fun buildSections(
         subPage: ControlsSubPage,
         actions: List<TriggerableAction>,
-        situation: ControlsSituation
+        situation: ControlsSituation,
+        customLayout: CustomControlsLayout? = null,
+        seatRole: SeatRole = SeatRole.NONE
     ): List<ControlSection> {
         val realActions = actions.filterNot { it.actionName.startsWith("demo_") }
+        val labels = customLayout?.labels.orEmpty()
         return when (subPage) {
-            ControlsSubPage.MAIN -> buildMainSections(realActions, situation)
-            ControlsSubPage.EMOTES -> buildEmoteSections(realActions)
-            ControlsSubPage.ALL -> buildAllSections(realActions)
+            ControlsSubPage.MAIN -> buildMainSections(realActions, situation, customLayout, seatRole)
+            ControlsSubPage.EMOTES -> buildEmoteSections(realActions, labels)
+            ControlsSubPage.ALL -> buildAllSections(realActions, labels)
         }
     }
 
-    fun buildEmoteSections(actions: List<TriggerableAction>): List<ControlSection> {
+    fun buildEmoteSections(
+        actions: List<TriggerableAction>,
+        labelOverrides: Map<String, String> = emptyMap()
+    ): List<ControlSection> {
         val emotes = actions.filter { isEmoteAction(it) }
         if (emotes.isEmpty()) return emptyList()
 
@@ -163,7 +226,7 @@ object ControlsCatalog {
 
         for (a in emotes) {
             val n = a.actionName.lowercase(Locale.US)
-            val spec = toSpec(a)
+            val spec = toSpec(a, labelOverrides)
             when {
                 TACTICAL_EMOTE_KEYWORDS.any { n.contains(it) } -> tactical.add(spec)
                 SOCIAL_EMOTE_KEYWORDS.any { n.contains(it) } -> social.add(spec)
@@ -178,21 +241,46 @@ object ControlsCatalog {
         }
     }
 
-    fun buildAllSections(actions: List<TriggerableAction>): List<ControlSection> {
+    fun buildAllSections(
+        actions: List<TriggerableAction>,
+        labelOverrides: Map<String, String> = emptyMap()
+    ): List<ControlSection> {
         if (actions.isEmpty()) return emptyList()
         return actions
             .groupBy { it.category.ifBlank { "GENERAL" }.uppercase(Locale.US) }
-            .map { (cat, list) -> ControlSection(cat, list.map(::toSpec)) }
+            .map { (cat, list) -> ControlSection(cat, list.map { toSpec(it, labelOverrides) }) }
     }
 
     private fun buildMainSections(
         actions: List<TriggerableAction>,
-        situation: ControlsSituation
+        situation: ControlsSituation,
+        customLayout: CustomControlsLayout?,
+        seatRole: SeatRole
     ): List<ControlSection> {
         if (actions.isEmpty()) return emptyList()
 
-        // Exclude any action already shown in the top Favourites bar + any mode-inapplicable action
-        val pinnedNames = resolvePinnedActions(actions, situation).map { it.actionName }.toSet()
+        val labelOverrides = customLayout?.labels.orEmpty()
+        val pinnedNames = resolvePinnedActions(actions, situation, customLayout, seatRole).map { it.actionName }.toSet()
+        val customSit = getActiveCustomSituation(situation, seatRole, customLayout)
+        if (customSit != null) {
+            val byName = actions.associateBy { it.actionName }
+            val placed = pinnedNames.toMutableSet()
+            val out = mutableListOf<ControlSection>()
+            for (sec in customSit.sections) {
+                val buttons = mutableListOf<ControlButtonSpec>()
+                for (name in sec.actions) {
+                    if (name.isBlank() || placed.contains(name)) continue
+                    val raw = byName[name] ?: continue
+                    placed.add(name)
+                    buttons.add(toSpec(raw, labelOverrides))
+                }
+                if (buttons.isNotEmpty()) {
+                    out.add(ControlSection(sec.title.uppercase(Locale.US), buttons))
+                }
+            }
+            return out
+        }
+
         val eligible = actions.filter { a ->
             !pinnedNames.contains(a.actionName) && !isExcludedInSituation(a, situation)
         }
@@ -205,7 +293,7 @@ object ControlsCatalog {
             val matched = eligible.filter { !placed.contains(it.actionName) && predicate(it) }
             if (matched.isNotEmpty()) {
                 matched.forEach { placed.add(it.actionName) }
-                sections.add(ControlSection(title, matched.map(::toSpec)))
+                sections.add(ControlSection(title, matched.map { toSpec(it, labelOverrides) }))
             }
         }
 
@@ -487,9 +575,13 @@ object ControlsCatalog {
             n.contains("lights") || n.contains("door") || n.contains("night_vision") || n.contains("flightready")
     }
 
-    private fun toSpec(action: TriggerableAction): ControlButtonSpec = ControlButtonSpec(
+    private fun toSpec(
+        action: TriggerableAction,
+        labelOverrides: Map<String, String> = emptyMap()
+    ): ControlButtonSpec = ControlButtonSpec(
         actionName = action.actionName,
-        label = TelemetryFormatters.formatActionLabel(action.actionName),
+        label = labelOverrides[action.actionName]?.takeIf { it.isNotBlank() }
+            ?: TelemetryFormatters.formatActionLabel(action.actionName),
         holdable = action.holdable
     )
 }
