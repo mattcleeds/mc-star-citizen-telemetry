@@ -329,10 +329,10 @@
                         android:orientation="vertical"
                         android:padding="10dp">
 
-                        <TextView style="@style/MfdMetricLabel" android:maxLines="1" android:text="CARDIO &amp; THERMAL" android:textSize="15sp" android:textStyle="bold" />
+                        <TextView style="@style/MfdMetricLabel" android:maxLines="1" android:text="STATUS" android:textSize="15sp" android:textStyle="bold" />
                         <TextView android:id="@+id/tvExpHeartRate" style="@style/MfdMetricValue" android:layout_marginTop="2dp" android:ellipsize="end" android:maxLines="1" android:text="--- BPM" android:textColor="@color/mfd_cyan" android:textSize="38sp" />
-                        <TextView android:id="@+id/tvExpBodyTemp" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:ellipsize="end" android:fontFamily="monospace" android:maxLines="1" android:text="BODY: ---°C" android:textColor="@color/mfd_green" android:textSize="22sp" android:textStyle="bold" />
-                        <TextView android:id="@+id/tvExpIntox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:ellipsize="end" android:fontFamily="monospace" android:maxLines="1" android:text="STATUS: SOBER" android:textColor="@color/mfd_text_secondary" android:textSize="19sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tvExpBodyTemp" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:ellipsize="end" android:fontFamily="monospace" android:maxLines="1" android:text="TEMP: ---°C" android:textColor="@color/mfd_green" android:textSize="22sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tvExpIntox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:ellipsize="end" android:fontFamily="monospace" android:maxLines="1" android:text="SOBER" android:textColor="@color/mfd_text_secondary" android:textSize="19sp" android:textStyle="bold" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -344,10 +344,11 @@
                         android:orientation="vertical"
                         android:padding="10dp">
 
-                        <TextView style="@style/MfdMetricLabel" android:maxLines="1" android:text="SUIT &amp; EXTERNAL ENV" android:textSize="15sp" android:textStyle="bold" />
-                        <TextView android:id="@+id/tvExpExtTemp" style="@style/MfdMetricValue" android:layout_marginTop="2dp" android:ellipsize="end" android:maxLines="1" android:text="---°C" android:textSize="38sp" />
-                        <TextView android:id="@+id/tvExpGravPress" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:ellipsize="end" android:fontFamily="monospace" android:maxLines="1" android:text="GRAV ---G • --- ATM" android:textColor="@color/mfd_text_secondary" android:textSize="19sp" android:textStyle="bold" />
-                        <TextView android:id="@+id/tvExpRadiation" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:ellipsize="end" android:fontFamily="monospace" android:maxLines="1" android:text="RADIATION: ---" android:textColor="@color/mfd_text_secondary" android:textSize="19sp" android:textStyle="bold" />
+                        <TextView style="@style/MfdMetricLabel" android:maxLines="1" android:text="SUIT &amp; EXTERNAL" android:textSize="15sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tvExpExtTemp" style="@style/MfdMetricValue" android:layout_marginTop="2dp" android:ellipsize="end" android:maxLines="1" android:text="---°C" android:textSize="32sp" />
+                        <TextView android:id="@+id/tvExpGravity" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:ellipsize="end" android:fontFamily="monospace" android:maxLines="1" android:text="GRAV: ---G" android:textColor="@color/mfd_text_secondary" android:textSize="17sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tvExpPressure" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:ellipsize="end" android:fontFamily="monospace" android:maxLines="1" android:text="ATM: ---" android:textColor="@color/mfd_text_secondary" android:textSize="17sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/tvExpRadiation" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:ellipsize="end" android:fontFamily="monospace" android:maxLines="1" android:text="RADIATION: ---" android:textColor="@color/mfd_text_secondary" android:textSize="17sp" android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -1157,7 +1158,7 @@
             android:paddingStart="8dp"
             android:paddingEnd="8dp">
 
-            <TextView style="@style/MfdPanelHeader" android:text="LOCATION &amp; JURISDICTION" />
+            <TextView style="@style/MfdPanelHeader" android:text="LOCATION" />
 
             <TextView
                 android:id="@+id/tvBottomLocation"
@@ -1171,15 +1172,23 @@
                 android:textSize="13.5sp"
                 android:textStyle="bold" />
 
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="5dp"
+                android:layout_marginBottom="4dp"
+                android:background="@color/mfd_border" />
+
+            <TextView style="@style/MfdPanelHeader" android:text="JURISDICTION" />
+
             <TextView
                 android:id="@+id/tvBottomJurisdiction"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
                 android:ellipsize="end"
                 android:fontFamily="monospace"
                 android:maxLines="1"
-                android:text="LAW: UNMONITORED"
+                android:text="UNMONITORED"
                 android:textColor="@color/mfd_text_secondary"
                 android:textSize="12sp"
                 android:textStyle="bold" />

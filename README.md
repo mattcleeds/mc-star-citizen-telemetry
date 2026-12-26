@@ -39,7 +39,8 @@ A companion **Multi-Function Display (MFD)** and **Touch Controls Deck** for **S
 
 ### Option A — iPad, Android Tablet, or Browser over Wi-Fi (Recommended — No App Install Needed)
 
-1. Download **`SC-Telemetry-MFD-Bridge-Setup-vX.Y.Z.exe`** from the [**Releases**](https://github.com/mattcleeds/mc-star-citizen-telemetry/releases/latest) page and run it.
+**Minimum 8" screen recommented**
+1. Download **`SC-Telemetry-MFD-Bridge-Setup-vx.x.x.exe`** from the [**Releases**](https://github.com/mattcleeds/mc-star-citizen-telemetry/releases/latest) page and run it (Windows may warn that the application is not signed - choose Keep Anyway, then Keep).
    - Installs for your Windows user account (no administrator prompt needed).
    - If Windows SmartScreen warns about an unrecognized app, click **More info → Run anyway**.
 2. Launch **SC Telemetry MFD Bridge** from the Start Menu to open the **Bridge Control Center**.
