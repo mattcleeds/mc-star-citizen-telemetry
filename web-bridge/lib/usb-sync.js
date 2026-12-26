@@ -2,13 +2,112 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const { compareSemver } = require('./update-checker');
 
 const PACKAGE_ID = 'com.sctelemetry.mfd';
 const MAIN_ACTIVITY = `${PACKAGE_ID}/.MainActivity`;
 const REMOTE_FILES_DIR = `/sdcard/Android/data/${PACKAGE_ID}/files`;
 const REMOTE_LAYOUT_PATH = `${REMOTE_FILES_DIR}/controls-layout.json`;
+
+let adbStartPromise = null;
+let adbStartedForExe = null;
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function getAdbCwd(adbExe) {
+  if (adbExe && path.isAbsolute(adbExe)) {
+    const dir = path.dirname(adbExe);
+    if (fs.existsSync(dir)) return dir;
+  }
+  return undefined;
+}
+
+/**
+ * Runs an ADB daemon-control command (start-server / kill-server) with stdio ignored
+ * so the background adb fork-server never inherits Node's stdout/stderr pipes on Windows.
+ */
+function runAdbDetachedSafe(adbExe, args, timeoutMs = 10000) {
+  return new Promise((resolve) => {
+    let settled = false;
+    let child;
+    try {
+      child = spawn(adbExe, args, {
+        stdio: 'ignore',
+        windowsHide: true,
+        cwd: getAdbCwd(adbExe)
+      });
+    } catch (err) {
+      resolve({ ok: false, missing: err.code === 'ENOENT', error: err.message });
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try { child.kill(); } catch (_) {}
+      resolve({ ok: false, missing: false, error: 'adb start-server timed out' });
+    }, timeoutMs);
+
+    child.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ ok: false, missing: err.code === 'ENOENT', error: err.message });
+    });
+
+    child.on('close', (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ ok: code === 0, missing: false, error: code === 0 ? null : `exit code ${code}` });
+    });
+  });
+}
+
+/**
+ * Ensures the ADB server daemon is running cleanly (serialized to prevent cold-start races).
+ */
+async function ensureAdbServer(adbExe, forceRestart = false) {
+  if (!forceRestart && adbStartedForExe === adbExe) {
+    return { ok: true, missing: false };
+  }
+  if (!forceRestart && adbStartPromise) {
+    return adbStartPromise;
+  }
+
+  const work = (async () => {
+    if (forceRestart) {
+      adbStartedForExe = null;
+      await runAdbDetachedSafe(adbExe, ['kill-server'], 6000);
+      await delay(400);
+    }
+    const t0 = Date.now();
+    const res = await runAdbDetachedSafe(adbExe, ['start-server'], 12000);
+    if (!res.ok) return res;
+    adbStartedForExe = adbExe;
+    // If the daemon had to cold-start, give Windows USB drivers a moment to finish enumerating tablets
+    if (forceRestart || (Date.now() - t0) > 250) {
+      await delay(1400);
+    }
+    return { ok: true, missing: false };
+  })();
+
+  adbStartPromise = work;
+  try {
+    return await work;
+  } finally {
+    if (adbStartPromise === work) adbStartPromise = null;
+  }
+}
+
+async function restartAdbServer(bridgeDir) {
+  const adbExe = findAdbExecutable(bridgeDir);
+  const res = await ensureAdbServer(adbExe, true);
+  return { ...res, adbPath: adbExe };
+}
 
 function findAdbExecutable(bridgeDir) {
   const bundled = bridgeDir ? path.join(bridgeDir, 'adb', 'adb.exe') : null;
@@ -80,7 +179,7 @@ function isTabletUpdateNeeded(device, targetApk) {
 
 function runAdb(adbExe, args, timeoutMs = 10000) {
   return new Promise((resolve) => {
-    execFile(adbExe, args, { timeout: timeoutMs, windowsHide: true }, (err, stdout, stderr) => {
+    execFile(adbExe, args, { timeout: timeoutMs, windowsHide: true, cwd: getAdbCwd(adbExe) }, (err, stdout, stderr) => {
       if (err) {
         const missing = err.code === 'ENOENT';
         resolve({
@@ -99,6 +198,16 @@ function runAdb(adbExe, args, timeoutMs = 10000) {
       });
     });
   });
+}
+
+function formatAdbFailure(res) {
+  const parts = [res && res.stderr ? res.stderr.trim() : '', res && res.stdout ? res.stdout.trim() : ''].filter(Boolean);
+  return parts.join(' ').replace(/\s+/g, ' ').trim() || 'adb error';
+}
+
+function isSignatureMismatchError(res) {
+  const combined = `${(res && res.stdout) || ''}\n${(res && res.stderr) || ''}`;
+  return /INSTALL_FAILED_UPDATE_INCOMPATIBLE|INSTALL_PARSE_FAILED_INCONSISTENT_CERTIFICATES|signatures do not match/i.test(combined);
 }
 
 async function queryInstalledVersion(adbExe, serial) {
@@ -121,7 +230,17 @@ async function queryInstalledVersion(adbExe, serial) {
 async function listUsbDevices(bridgeDir, repoRoot) {
   const adbExe = findAdbExecutable(bridgeDir);
   const targetApk = findTargetApk(bridgeDir, repoRoot);
-  const res = await runAdb(adbExe, ['devices'], 6000);
+  const started = await ensureAdbServer(adbExe, false);
+  if (!started.ok) {
+    return {
+      adbAvailable: !started.missing,
+      adbPath: adbExe,
+      targetApk: targetApk ? { versionName: targetApk.versionName, versionCode: targetApk.versionCode, source: targetApk.source } : null,
+      error: started.missing ? 'adb.exe not found (install Android Platform Tools or connect via Wi-Fi)' : (started.error || 'Could not start ADB server'),
+      devices: []
+    };
+  }
+  const res = await runAdb(adbExe, ['devices'], 8000);
   if (!res.ok) {
     return {
       adbAvailable: !res.missing,
@@ -327,9 +446,32 @@ async function checkAndUpdateUsbTablets({
         });
       }
 
-      const instRes = await runAdb(discovery.adbPath, ['-s', dev.serial, 'install', '-r', '-d', targetApk.apkPath], 60000);
+      let instRes = await runAdb(discovery.adbPath, ['-s', dev.serial, 'install', '-r', '-d', targetApk.apkPath], 60000);
+      let reinstalledAfterSigMismatch = false;
+
+      // Handle debug signing-key differences (e.g. local build -> GitHub Release or between CI builds)
+      if (!instRes.ok && isSignatureMismatchError(instRes)) {
+        if (typeof onProgress === 'function') {
+          onProgress({
+            state: 'updating',
+            serial: dev.serial,
+            fromVersion: dev.versionName || 'none',
+            toVersion: targetApk.versionName || 'latest',
+            note: 'reinstalling with new signing key'
+          });
+        }
+        await runAdb(discovery.adbPath, ['-s', dev.serial, 'uninstall', PACKAGE_ID], 20000);
+        instRes = await runAdb(discovery.adbPath, ['-s', dev.serial, 'install', '-d', targetApk.apkPath], 60000);
+        reinstalledAfterSigMismatch = instRes.ok;
+      }
+
+      // Always map reverse ports so USB telemetry stays connected even if an install fails
+      const rev = await mapReversePorts(discovery.adbPath, dev.serial, port, webPort);
+      item.reverseMapped = rev.ok;
+
       if (instRes.ok) {
         item.updated = true;
+        item.reinstalledAfterSigMismatch = reinstalledAfterSigMismatch;
         updatedCount++;
         // Re-apply custom controls layout if present
         if (layoutFilePath && fs.existsSync(layoutFilePath)) {
@@ -337,15 +479,12 @@ async function checkAndUpdateUsbTablets({
           const pushRes = await runAdb(discovery.adbPath, ['-s', dev.serial, 'push', layoutFilePath, REMOTE_LAYOUT_PATH], 8000);
           item.layoutPushed = pushRes.ok;
         }
-        // Map reverse ports before relaunch so app connects immediately on launch
-        const rev = await mapReversePorts(discovery.adbPath, dev.serial, port, webPort);
-        item.reverseMapped = rev.ok;
         // Relaunch SC Telemetry MFD on the updated tablet
         const launchRes = await runAdb(discovery.adbPath, ['-s', dev.serial, 'shell', 'am', 'start', '-n', MAIN_ACTIVITY], 6000);
         item.relaunchOk = launchRes.ok;
       } else {
         item.ok = false;
-        item.error = `APK install failed: ${instRes.stderr.trim() || instRes.stdout.trim()}`;
+        item.error = `APK install failed: ${formatAdbFailure(instRes)}`;
       }
     } else {
       item.skipped = true;
@@ -375,6 +514,8 @@ module.exports = {
   findAdbExecutable,
   findTargetApk,
   isTabletUpdateNeeded,
+  isSignatureMismatchError,
+  restartAdbServer,
   listUsbDevices,
   syncControlsToUsb,
   checkAndUpdateUsbTablets

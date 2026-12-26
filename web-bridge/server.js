@@ -7,7 +7,7 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 const { TelemetryBridge } = require('./lib/grpc-bridge');
 const { resolveAppVersion } = require('./lib/version');
-const { listUsbDevices, syncControlsToUsb, checkAndUpdateUsbTablets, findTargetApk } = require('./lib/usb-sync');
+const { listUsbDevices, syncControlsToUsb, checkAndUpdateUsbTablets, findTargetApk, restartAdbServer } = require('./lib/usb-sync');
 const { generateQrSvg } = require('./lib/qr-svg');
 const { createUpdateChecker, compareSemver } = require('./lib/update-checker');
 
@@ -323,13 +323,14 @@ function createBridgeServer(options = {}) {
         forceInstall,
         skipSerials,
         onProgress: (prog) => {
+          const suffix = prog.note ? ` (${prog.note})` : '';
           setUsbUpdateState({
             state: 'updating',
             reason,
             serial: prog.serial,
             fromVersion: prog.fromVersion,
             toVersion: prog.toVersion,
-            message: `Updating USB tablet ${prog.serial} (${prog.fromVersion === 'none' ? 'not installed' : 'v' + prog.fromVersion} -> v${prog.toVersion})...`,
+            message: `Updating USB tablet ${prog.serial} (${prog.fromVersion === 'none' ? 'not installed' : 'v' + prog.fromVersion} -> v${prog.toVersion})${suffix}...`,
             results: []
           });
         }
@@ -349,10 +350,12 @@ function createBridgeServer(options = {}) {
 
       if (result.updatedCount > 0 && result.ok) {
         const verLabel = targetApk && targetApk.versionName ? `v${targetApk.versionName}` : 'latest';
+        const hadReinstall = (result.results || []).some((r) => r.reinstalledAfterSigMismatch);
+        const note = hadReinstall ? ' (Reinstalled due to signing key change — tap CONNECT on tablet if passphrase is requested.)' : '';
         setUsbUpdateState({
           state: 'updated',
           reason,
-          message: `Updated ${result.updatedCount} USB tablet(s) to ${verLabel} and relaunched SC Telemetry MFD.`,
+          message: `Updated ${result.updatedCount} USB tablet(s) to ${verLabel} and relaunched SC Telemetry MFD.${note}`,
           results: result.results
         });
       } else if (!result.ok && (result.results || []).some((r) => !r.ok)) {
@@ -559,6 +562,37 @@ function createBridgeServer(options = {}) {
         });
         res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ ...syncResult, layoutUpdatedAt: controlsLayout.updatedAt }));
+      } catch (err) {
+        res.writeHead(500, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+      return;
+    }
+
+    if (pathname === '/api/usb/restart-adb' && req.method === 'POST') {
+      if (!isLoopbackAddress(req.socket && req.socket.remoteAddress) || !isSameOriginRequest(req)) {
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'ADB restart is only allowed from the local PC Bridge GUI.' }));
+        return;
+      }
+      try {
+        const restartRes = await restartAdbServer(BRIDGE_DIR);
+        if (!restartRes.ok) {
+          res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, error: restartRes.error || 'Could not restart ADB server.' }));
+          return;
+        }
+        failedTabletUpdates.clear();
+        const updateRes = await runUsbAutoUpdate({ forceInstall: false, reason: 'manual' });
+        const discovery = await listUsbDevices(BRIDGE_DIR, REPO_ROOT);
+        res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({
+          ok: true,
+          devices: discovery.devices,
+          targetApk: discovery.targetApk,
+          updateResult: updateRes,
+          usbUpdateState: lastUsbUpdateState
+        }));
       } catch (err) {
         res.writeHead(500, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ ok: false, error: err.message }));

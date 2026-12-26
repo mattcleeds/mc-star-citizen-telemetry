@@ -307,6 +307,39 @@
     }
   }
 
+  async function restartAdbNow() {
+    const btn = $('btnRestartAdb');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'RESTARTING...';
+    }
+    showToast('Restarting ADB server and re-scanning USB tablets...', 'warn');
+    try {
+      const res = await fetch('/api/usb/restart-adb', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+      const data = await res.json();
+      if (data.usbUpdateState && data.usbUpdateState.message) {
+        renderUsbUpdateState(data.usbUpdateState, true);
+      } else if (data.ok) {
+        const count = Array.isArray(data.devices) ? data.devices.length : 0;
+        showToast(`ADB restarted — found ${count} USB tablet(s).`, count > 0 ? 'ok' : 'warn');
+      } else {
+        showToast(data.error || 'Could not restart ADB server.', 'err');
+      }
+      await refreshUsbDevices();
+    } catch (err) {
+      showToast(`ADB restart error: ${err.message}`, 'err');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'RESTART ADB';
+      }
+    }
+  }
+
   async function updateUsbTabletsNow() {
     const btn = $('btnUpdateUsbTablets');
     if (btn) {
@@ -1144,6 +1177,7 @@
   $('btnQuickSyncUsb').addEventListener('click', () => syncUsbNow(isDirty));
   $('btnSyncUsbPanel').addEventListener('click', () => syncUsbNow(isDirty));
   $('btnUpdateUsbTablets').addEventListener('click', updateUsbTabletsNow);
+  $('btnRestartAdb').addEventListener('click', restartAdbNow);
   $('btnRefreshUsb').addEventListener('click', refreshUsbDevices);
 
   $('btnQuitBridge').addEventListener('click', async () => {
