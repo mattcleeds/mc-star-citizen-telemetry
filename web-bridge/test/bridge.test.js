@@ -8,6 +8,7 @@ const WebSocket = require('ws');
 
 const { DemoTelemetrySimulator } = require('../lib/demo-simulator');
 const { createBridgeServer } = require('../server');
+const { resolveAppVersion } = require('../lib/version');
 const logic = require('../public/controls-catalog');
 const silhouettes = require('../public/silhouette-registry');
 
@@ -188,6 +189,7 @@ test('HTTP + WebSocket bridge serves PWA UI, shared silhouettes, health check, a
     const html = await htmlRes.text();
     assert.ok(html.includes('apple-mobile-web-app-capable'));
     assert.ok(html.includes('SC Telemetry MFD'));
+    assert.ok(html.includes('id="modalVersion"'));
 
     assert.equal(manifestRes.status, 200);
     const manifest = await manifestRes.json();
@@ -200,6 +202,11 @@ test('HTTP + WebSocket bridge serves PWA UI, shared silhouettes, health check, a
     assert.equal(healthRes.status, 200);
     const health = await healthRes.json();
     assert.equal(health.ok, true);
+    const expectedVersion = resolveAppVersion();
+    assert.match(expectedVersion.version, /^\d+\.\d+\.\d+$/);
+    assert.equal(expectedVersion.display, `v${expectedVersion.version}`);
+    assert.equal(health.version, expectedVersion.version);
+    assert.equal(health.versionDisplay, expectedVersion.display);
 
     // 2. WebSocket handshake -> startDemo -> receive snapshot + triggerAction
     await new Promise((resolve, reject) => {
@@ -216,6 +223,7 @@ test('HTTP + WebSocket bridge serves PWA UI, shared silhouettes, health check, a
         const msg = JSON.parse(String(raw));
         if (msg.type === 'init') {
           gotInit = true;
+          assert.equal(msg.data.version.display, expectedVersion.display);
           ws.send(JSON.stringify({ type: 'startDemo' }));
         } else if (msg.type === 'snapshot' && msg.data && msg.data.frame) {
           if (!gotSnapshot) {

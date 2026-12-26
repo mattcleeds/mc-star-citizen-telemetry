@@ -4,6 +4,38 @@ plugins {
     id("com.google.protobuf")
 }
 
+fun runGitCommand(vararg args: String): String? = try {
+    val proc = ProcessBuilder(listOf("git") + args)
+        .directory(rootProject.projectDir)
+        .redirectErrorStream(true)
+        .start()
+    val output = proc.inputStream.bufferedReader().readText().trim()
+    if (proc.waitFor() == 0 && output.isNotEmpty()) output else null
+} catch (_: Exception) {
+    null
+}
+
+fun readBaseVersion(): Triple<Int, Int, Int> {
+    val file = rootProject.file("version.json")
+    if (!file.exists()) return Triple(1, 0, 0)
+    val text = file.readText()
+    fun intField(name: String, fallback: Int): Int =
+        Regex("\"$name\"\\s*:\\s*(\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: fallback
+    return Triple(intField("major", 1), intField("minor", 0), intField("patch", 0))
+}
+
+val (verMajor, verMinor, verFallbackPatch) = readBaseVersion()
+val gitIsShallow = runGitCommand("rev-parse", "--is-shallow-repository")
+val gitCommitCount = if (gitIsShallow == "false") {
+    runGitCommand("rev-list", "--count", "HEAD")?.toIntOrNull()
+} else {
+    null
+}
+val resolvedPatch = gitCommitCount?.takeIf { it > 0 } ?: verFallbackPatch
+val resolvedGitCommit = runGitCommand("rev-parse", "--short", "HEAD").orEmpty()
+val resolvedVersionName = "$verMajor.$verMinor.$resolvedPatch"
+val resolvedVersionDisplay = "v$resolvedVersionName"
+
 android {
     namespace = "com.sctelemetry.mfd"
     compileSdk = 34
@@ -13,8 +45,11 @@ android {
         // Android 8.1.0 Oreo (API 27) for Samsung Galaxy Tab A 2016
         minSdk = 27
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = resolvedPatch.coerceAtLeast(1)
+        versionName = resolvedVersionName
+
+        buildConfigField("String", "GIT_COMMIT", "\"$resolvedGitCommit\"")
+        buildConfigField("String", "APP_VERSION_DISPLAY", "\"$resolvedVersionDisplay\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -44,6 +79,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 
     packaging {

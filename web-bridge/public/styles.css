@@ -1082,11 +1082,25 @@ body {
   overflow-y: auto;
 }
 
+.modal-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .modal-title {
   font-size: 15px;
   font-weight: 700;
   color: var(--cyan);
   letter-spacing: 0.06em;
+}
+
+.modal-version {
+  padding: 2px 7px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
 }
 
 .modal-note {

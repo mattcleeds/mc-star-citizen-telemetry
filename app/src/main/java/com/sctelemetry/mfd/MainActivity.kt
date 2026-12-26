@@ -1877,6 +1877,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showConnectionDialog() {
         val view = layoutInflater.inflate(R.layout.dialog_connection, null)
+        view.findViewById<TextView>(R.id.tvDialogVersion).text = BuildConfig.APP_VERSION_DISPLAY
         val etHost = view.findViewById<EditText>(R.id.etHost)
         val etPort = view.findViewById<EditText>(R.id.etPort)
         val etPass = view.findViewById<EditText>(R.id.etPassphrase)

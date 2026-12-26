@@ -38,8 +38,8 @@ if (-not (Test-Path (Join-Path $BridgeDir "node_modules"))) {
 }
 
 if ($AlsoConnectUsb) {
-    Write-Host "Configuring USB Android tablets via adb reverse..." -ForegroundColor Cyan
-    & (Join-Path $PSScriptRoot "sideload-and-connect.ps1") -SkipInstall
+    Write-Host "Checking USB Android tablets (updating app if needed + adb reverse)..." -ForegroundColor Cyan
+    & (Join-Path $PSScriptRoot "sideload-and-connect.ps1") -UpdateIfOutdated -AllowNoDevices
 }
 
 $argsList = @((Join-Path $BridgeDir "server.js"), "--port", "$Port")

@@ -6,6 +6,7 @@ const os = require('os');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 const { TelemetryBridge } = require('./lib/grpc-bridge');
+const { resolveAppVersion } = require('./lib/version');
 
 const BRIDGE_DIR = __dirname;
 const REPO_ROOT = path.resolve(BRIDGE_DIR, '..');
@@ -108,6 +109,7 @@ function createBridgeServer(options = {}) {
   }
 
   const bridge = new TelemetryBridge(PROTO_ROOT);
+  const appVersion = resolveAppVersion(REPO_ROOT);
 
   // HTTP server: serves PWA frontend + shared Android ship silhouette assets + health endpoint
   const server = http.createServer((req, res) => {
@@ -118,6 +120,9 @@ function createBridgeServer(options = {}) {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({
         ok: true,
+        version: appVersion.version,
+        commit: appVersion.commit,
+        versionDisplay: appVersion.display,
         status: bridge.status,
         config: publicConfigView(config),
         clients: wss ? wss.clients.size : 0,
@@ -200,6 +205,7 @@ function createBridgeServer(options = {}) {
     ws.send(JSON.stringify({
       type: 'init',
       data: {
+        version: appVersion,
         status: bridge.status,
         actions: bridge.actionsState,
         snapshot: bridge.latestSnapshot,
@@ -307,7 +313,7 @@ function createBridgeServer(options = {}) {
     });
   }
 
-  return { server, wss, bridge, start, close };
+  return { server, wss, bridge, appVersion, start, close };
 }
 
 if (require.main === module) {
@@ -317,7 +323,7 @@ if (require.main === module) {
     const lanIps = getLanAddresses();
     console.log('');
     console.log('===============================================================');
-    console.log('  SC TELEMETRY MFD — WEB BRIDGE RUNNING');
+    console.log(`  SC TELEMETRY MFD — WEB BRIDGE ${app.appVersion.display}`);
     console.log('===============================================================');
     console.log(`  Local browser : http://127.0.0.1:${port}`);
     if (lanIps.length > 0) {

@@ -44,6 +44,7 @@
   let cycleTimer = null;
 
   let bridgeStatus = { type: 'DISCONNECTED' };
+  let bridgeVersion = { version: '', commit: '', display: 'v---' };
   let bridgeConfig = {
     scHost: '127.0.0.1',
     scPort: 2942,
@@ -170,6 +171,10 @@
       switch (msg.type) {
         case 'init':
           bridgeStatus = msg.data.status || { type: 'DISCONNECTED' };
+          if (msg.data.version && msg.data.version.display) {
+            bridgeVersion = msg.data.version;
+            $('modalVersion').textContent = bridgeVersion.display;
+          }
           actionsState = msg.data.actions || { actions: [], loading: false, error: null };
           if (msg.data.snapshot) latestSnapshot = msg.data.snapshot;
           if (msg.data.config) bridgeConfig = { ...bridgeConfig, ...msg.data.config };
@@ -1606,6 +1611,7 @@
   // ===================== CONNECT / SETTINGS MODAL =====================
   function openConnectModal() {
     const inDemo = bridgeStatus.type === 'DEMO';
+    $('modalVersion').textContent = bridgeVersion.display || 'v---';
     $('inputScHost').value = bridgeConfig.scHost || '127.0.0.1';
     $('inputScPort').value = String(bridgeConfig.scPort || 2942);
     $('inputPassphrase').value = '';
