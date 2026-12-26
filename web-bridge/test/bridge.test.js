@@ -9,6 +9,7 @@ const WebSocket = require('ws');
 const { DemoTelemetrySimulator } = require('../lib/demo-simulator');
 const { createBridgeServer } = require('../server');
 const { resolveAppVersion } = require('../lib/version');
+const { SITUATIONS, generateControlsChecklistMarkdown } = require('../export-controls');
 const logic = require('../public/controls-catalog');
 const silhouettes = require('../public/silhouette-registry');
 
@@ -155,6 +156,19 @@ test('ControlsCatalog matches Android labels, favourites deduplication, and per-
   assert.equal(navMainNames.includes('v_master_mode_set_nav'), false);
   assert.equal(navMainNames.includes('v_power_toggle_weapons'), false);
   assert.ok(navMainNames.includes('v_quantum_drive_engage'));
+});
+
+test('export-controls generates per-situation cherry-pick markdown checklist for all situations', () => {
+  const actions = new DemoTelemetrySimulator().listActions();
+  const md = generateControlsChecklistMarkdown(actions, { source: 'Test' });
+  assert.ok(md.includes('# Star Citizen Live Controls — Cherry-Pick Checklist'));
+  assert.ok(md.includes('## 1. All Live Actions by Star Citizen Category'));
+  assert.ok(md.includes('## 2. Per-Situation Controls Checklists'));
+  for (const sit of SITUATIONS) {
+    assert.ok(md.includes(`### ${sit.id} — `), `Missing situation section ${sit.id}`);
+  }
+  assert.ok(md.includes('`visor_wipe`'));
+  assert.ok(md.includes('## 3. Emotes Sub-Page'));
 });
 
 test('ShipSilhouetteMatcher resolves bundled Android offline ship silhouette assets', () => {
