@@ -7,9 +7,9 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 const { TelemetryBridge } = require('./lib/grpc-bridge');
 const { resolveAppVersion } = require('./lib/version');
-const { listUsbDevices, syncControlsToUsb } = require('./lib/usb-sync');
+const { listUsbDevices, syncControlsToUsb, checkAndUpdateUsbTablets, findTargetApk } = require('./lib/usb-sync');
 const { generateQrSvg } = require('./lib/qr-svg');
-const { createUpdateChecker } = require('./lib/update-checker');
+const { createUpdateChecker, compareSemver } = require('./lib/update-checker');
 
 const BRIDGE_DIR = __dirname;
 const REPO_ROOT = path.resolve(BRIDGE_DIR, '..');
@@ -268,8 +268,178 @@ function createBridgeServer(options = {}) {
     fetcher: options.updateFetcher
   });
 
+  // USB Android tablet auto-update coordinator
+  let usbUpdateInFlight = false;
+  let lastUsbUpdateState = { state: 'idle', message: '', updatedAt: '', results: [] };
+  const failedTabletUpdates = new Map(); // serial -> targetVersionKey
+  const seenAuthorizedSerials = new Set();
+  let usbStartupTimer = null;
+  let usbPollTimer = null;
+  let isClosing = false;
+
+  function getActualPort() {
+    return server.address() ? server.address().port : webPort;
+  }
+
+  function setUsbUpdateState(nextState, shouldBroadcast = true) {
+    lastUsbUpdateState = {
+      ...nextState,
+      updatedAt: new Date().toISOString()
+    };
+    if (shouldBroadcast) {
+      broadcast({ type: 'usbUpdateStatus', data: lastUsbUpdateState });
+    }
+  }
+
+  async function runUsbAutoUpdate({ forceInstall = false, reason = 'auto' } = {}) {
+    if (isClosing) {
+      return { ok: false, error: 'Bridge is shutting down.', updatedCount: 0, results: [] };
+    }
+    if (usbUpdateInFlight) {
+      return { ok: true, busy: true, message: 'USB tablet update already in progress.', updatedCount: 0, results: [] };
+    }
+
+    usbUpdateInFlight = true;
+    try {
+      if (reason === 'manual' || forceInstall) {
+        failedTabletUpdates.clear();
+      }
+
+      const targetApk = findTargetApk(BRIDGE_DIR, REPO_ROOT);
+      const targetVerKey = targetApk ? (targetApk.versionName || String(targetApk.versionCode || '')) : '';
+      const skipSerials = new Set();
+      if (!forceInstall && targetVerKey) {
+        for (const [serial, failedVer] of failedTabletUpdates.entries()) {
+          if (failedVer === targetVerKey) skipSerials.add(serial);
+        }
+      }
+
+      const result = await checkAndUpdateUsbTablets({
+        bridgeDir: BRIDGE_DIR,
+        repoRoot: REPO_ROOT,
+        layoutFilePath: controlsLayoutPath,
+        port: config.scPort || 2942,
+        webPort: getActualPort(),
+        forceInstall,
+        skipSerials,
+        onProgress: (prog) => {
+          setUsbUpdateState({
+            state: 'updating',
+            reason,
+            serial: prog.serial,
+            fromVersion: prog.fromVersion,
+            toVersion: prog.toVersion,
+            message: `Updating USB tablet ${prog.serial} (${prog.fromVersion === 'none' ? 'not installed' : 'v' + prog.fromVersion} -> v${prog.toVersion})...`,
+            results: []
+          });
+        }
+      });
+
+      const authSerials = new Set((result.devices || []).filter((d) => d.authorized).map((d) => d.serial));
+      seenAuthorizedSerials.clear();
+      for (const s of authSerials) seenAuthorizedSerials.add(s);
+
+      for (const r of result.results || []) {
+        if (!r.ok) {
+          failedTabletUpdates.set(r.serial, targetVerKey || r.targetVersion || 'unknown');
+        } else if (r.updated) {
+          failedTabletUpdates.delete(r.serial);
+        }
+      }
+
+      if (result.updatedCount > 0 && result.ok) {
+        const verLabel = targetApk && targetApk.versionName ? `v${targetApk.versionName}` : 'latest';
+        setUsbUpdateState({
+          state: 'updated',
+          reason,
+          message: `Updated ${result.updatedCount} USB tablet(s) to ${verLabel} and relaunched SC Telemetry MFD.`,
+          results: result.results
+        });
+      } else if (!result.ok && (result.results || []).some((r) => !r.ok)) {
+        setUsbUpdateState({
+          state: 'error',
+          reason,
+          message: result.error || 'One or more USB tablets failed to update.',
+          results: result.results
+        });
+      } else if (reason === 'manual') {
+        if (!result.adbAvailable || result.error) {
+          setUsbUpdateState({
+            state: 'error',
+            reason,
+            message: result.error || 'ADB unavailable.',
+            results: []
+          });
+        } else if (!result.targetApk) {
+          setUsbUpdateState({
+            state: 'error',
+            reason,
+            message: 'No bundled Android APK found to install on USB tablets.',
+            results: []
+          });
+        } else if (authSerials.size === 0) {
+          setUsbUpdateState({
+            state: 'idle',
+            reason,
+            message: 'No authorized USB Android tablets detected.',
+            results: []
+          });
+        } else {
+          const verLabel = result.targetApk.versionName ? `v${result.targetApk.versionName}` : 'latest';
+          setUsbUpdateState({
+            state: 'up_to_date',
+            reason,
+            message: `All ${authSerials.size} connected USB tablet(s) are already up to date (${verLabel}).`,
+            results: result.results
+          });
+        }
+      } else if (lastUsbUpdateState.state === 'updating') {
+        setUsbUpdateState({
+          state: 'idle',
+          reason,
+          message: '',
+          results: result.results
+        });
+      }
+
+      return result;
+    } catch (err) {
+      setUsbUpdateState({
+        state: 'error',
+        reason,
+        message: `USB update error: ${err.message}`,
+        results: []
+      });
+      return { ok: false, error: err.message, updatedCount: 0, results: [] };
+    } finally {
+      usbUpdateInFlight = false;
+    }
+  }
+
+  async function pollUsbTablets() {
+    if (isClosing || usbUpdateInFlight) return;
+    const info = await listUsbDevices(BRIDGE_DIR, REPO_ROOT);
+    if (!info.adbAvailable || info.error) return;
+
+    const authorized = (info.devices || []).filter((d) => d.authorized);
+    const currentSet = new Set(authorized.map((d) => d.serial));
+    for (const prev of [...seenAuthorizedSerials]) {
+      if (!currentSet.has(prev)) seenAuthorizedSerials.delete(prev);
+    }
+
+    const targetVerKey = info.targetApk ? (info.targetApk.versionName || String(info.targetApk.versionCode || '')) : '';
+    const hasNewTablet = authorized.some((d) => !seenAuthorizedSerials.has(d.serial));
+    const hasPendingUpdate = authorized.some(
+      (d) => d.updateNeeded && (!targetVerKey || failedTabletUpdates.get(d.serial) !== targetVerKey)
+    );
+
+    if (hasNewTablet || hasPendingUpdate) {
+      await runUsbAutoUpdate({ forceInstall: false, reason: 'usb_detect' });
+    }
+  }
+
   function buildLanEndpoints() {
-    const actualPort = server.address() ? server.address().port : webPort;
+    const actualPort = getActualPort();
     return getLanAddresses().map((ip) => {
       const url = `http://${ip.address}:${actualPort}`;
       let qrSvg = '';
@@ -314,6 +484,7 @@ function createBridgeServer(options = {}) {
         cachedLiveActions,
         controlsLayout,
         updateInfo: updateChecker.getCached(),
+        usbUpdateState: lastUsbUpdateState,
         clients: wss ? wss.clients.size : 0,
         framesReceived: bridge.latestSnapshot.receivedFrameCount
       }));
@@ -359,9 +530,9 @@ function createBridgeServer(options = {}) {
         res.end(JSON.stringify({ adbAvailable: false, error: 'USB management is only allowed from the local PC.', devices: [] }));
         return;
       }
-      const info = await listUsbDevices(BRIDGE_DIR);
+      const info = await listUsbDevices(BRIDGE_DIR, REPO_ROOT);
       res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
-      res.end(JSON.stringify(info));
+      res.end(JSON.stringify({ ...info, usbUpdateState: lastUsbUpdateState }));
       return;
     }
 
@@ -381,13 +552,88 @@ function createBridgeServer(options = {}) {
         }
         const syncResult = await syncControlsToUsb({
           bridgeDir: BRIDGE_DIR,
+          repoRoot: REPO_ROOT,
           layoutFilePath: controlsLayoutPath,
-          port: config.scPort || 2942
+          port: config.scPort || 2942,
+          webPort: getActualPort()
         });
         res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ ...syncResult, layoutUpdatedAt: controlsLayout.updatedAt }));
       } catch (err) {
         res.writeHead(500, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+      return;
+    }
+
+    if (pathname === '/api/usb/update' && req.method === 'POST') {
+      if (!isLoopbackAddress(req.socket && req.socket.remoteAddress) || !isSameOriginRequest(req)) {
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'USB tablet updates are only allowed from the local PC Bridge GUI.' }));
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const result = await runUsbAutoUpdate({
+          forceInstall: Boolean(body && body.force),
+          reason: 'manual'
+        });
+        res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ...result, usbUpdateState: lastUsbUpdateState }));
+      } catch (err) {
+        res.writeHead(500, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+      return;
+    }
+
+    if (pathname === '/api/tablet-hello' && req.method === 'POST') {
+      if (!isSameOriginRequest(req)) {
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'Cross-origin tablet handshake blocked.' }));
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const reportedName = String((body && body.versionName) || '').trim();
+        const reportedCode = Number(body && body.versionCode) || -1;
+        const targetApk = findTargetApk(BRIDGE_DIR, REPO_ROOT);
+        const targetVersion = (targetApk && targetApk.versionName) || appVersion.version;
+        const targetVersionCode = (targetApk && targetApk.versionCode) || -1;
+
+        let updateAvailable = false;
+        if (targetVersion && reportedName) {
+          const cmp = compareSemver(targetVersion, reportedName);
+          if (cmp > 0) {
+            updateAvailable = true;
+          } else if (cmp === 0 && targetVersionCode > 0 && reportedCode > 0 && targetVersionCode > reportedCode) {
+            updateAvailable = true;
+          }
+        } else if (targetVersionCode > 0 && reportedCode > 0 && targetVersionCode > reportedCode) {
+          updateAvailable = true;
+        }
+
+        const localCaller = isLoopbackAddress(req.socket && req.socket.remoteAddress);
+        let updateStarted = false;
+        if (localCaller && updateAvailable && targetApk && !options.disableUsbWatch) {
+          updateStarted = true;
+          if (!usbUpdateInFlight) {
+            runUsbAutoUpdate({ forceInstall: false, reason: 'tablet_launch' }).catch(() => {});
+          }
+        }
+
+        res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+        res.end(JSON.stringify({
+          ok: true,
+          updateAvailable,
+          updateStarted,
+          hasBundledApk: Boolean(targetApk),
+          targetVersion,
+          targetVersionCode,
+          bridgeVersion: appVersion.version
+        }));
+      } catch (err) {
+        res.writeHead(400, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ ok: false, error: err.message }));
       }
       return;
@@ -507,6 +753,7 @@ function createBridgeServer(options = {}) {
         actions: bridge.actionsState,
         cachedLiveActions,
         controlsLayout,
+        usbUpdateState: lastUsbUpdateState,
         snapshot: bridge.latestSnapshot,
         config: publicConfigView(config)
       }
@@ -606,13 +853,34 @@ function createBridgeServer(options = {}) {
             passphrase: config.passphrase
           });
         }
+        if (!options.disableUsbWatch) {
+          usbStartupTimer = setTimeout(() => {
+            usbStartupTimer = null;
+            runUsbAutoUpdate({ forceInstall: false, reason: 'startup' }).catch(() => {});
+          }, 400);
+          if (usbStartupTimer.unref) usbStartupTimer.unref();
+
+          usbPollTimer = setInterval(() => {
+            pollUsbTablets().catch(() => {});
+          }, 5000);
+          if (usbPollTimer.unref) usbPollTimer.unref();
+        }
         resolve({ server, wss, bridge, port: server.address().port });
       });
     });
   }
 
   function close() {
+    isClosing = true;
     return new Promise((resolve) => {
+      if (usbStartupTimer) {
+        clearTimeout(usbStartupTimer);
+        usbStartupTimer = null;
+      }
+      if (usbPollTimer) {
+        clearInterval(usbPollTimer);
+        usbPollTimer = null;
+      }
       if (flushTimer) clearTimeout(flushTimer);
       bridge.disconnect();
       wss.close(() => {

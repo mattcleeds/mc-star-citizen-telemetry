@@ -9,6 +9,7 @@ const WebSocket = require('ws');
 const { DemoTelemetrySimulator } = require('../lib/demo-simulator');
 const { createBridgeServer } = require('../server');
 const { resolveAppVersion } = require('../lib/version');
+const { isTabletUpdateNeeded } = require('../lib/usb-sync');
 const { compareSemver, createUpdateChecker } = require('../lib/update-checker');
 const { generateQrSvg, encodeQrMatrix } = require('../lib/qr-svg');
 const { SITUATIONS, generateControlsChecklistMarkdown } = require('../export-controls');
@@ -330,11 +331,23 @@ test('GitHub Releases update checker compares semver, detects installer asset, a
   assert.equal(noRel.updateAvailable, false);
 });
 
+test('isTabletUpdateNeeded compares installed USB tablet version against bundled APK', () => {
+  const target = { versionName: '1.1.5', versionCode: 10105 };
+  assert.equal(isTabletUpdateNeeded({ authorized: false, installed: false }, target), false);
+  assert.equal(isTabletUpdateNeeded({ authorized: true, installed: false }, target), true);
+  assert.equal(isTabletUpdateNeeded({ authorized: true, installed: true, versionName: '1.1.4', versionCode: 10104 }, target), true);
+  assert.equal(isTabletUpdateNeeded({ authorized: true, installed: true, versionName: '1.1.5', versionCode: 10104 }, target), true);
+  assert.equal(isTabletUpdateNeeded({ authorized: true, installed: true, versionName: '1.1.5', versionCode: 10105 }, target), false);
+  assert.equal(isTabletUpdateNeeded({ authorized: true, installed: true, versionName: '1.2.0', versionCode: 10200 }, target), false);
+  assert.equal(isTabletUpdateNeeded({ authorized: true, installed: true, versionName: '1.0.0', versionCode: 10000 }, null), false);
+});
+
 test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls layout live sync, and demo streaming', async () => {
   const tmpDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-mfd-bridge-test-'));
   const app = createBridgeServer({
     webPort: 0,
     noAutoConnect: true,
+    disableUsbWatch: true,
     dataDir: tmpDataDir,
     updateFetcher: async () => ({
       notFound: false,
@@ -372,6 +385,33 @@ test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls lay
     assert.ok(bridgeHtml.includes('id="btnHelpGuide"'));
     assert.ok(bridgeHtml.includes('id="helpModal"'));
     assert.ok(bridgeHtml.includes('id="updateBanner"'));
+    assert.ok(bridgeHtml.includes('id="btnUpdateUsbTablets"'));
+    assert.ok(bridgeHtml.includes('id="usbTargetApkBadge"'));
+
+    // Tablet launch handshake (/api/tablet-hello) version comparison
+    const [helloOldRes, helloNewRes] = await Promise.all([
+      fetch(`http://127.0.0.1:${port}/api/tablet-hello`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ versionName: '0.1.0', versionCode: 100, transport: 'usb' })
+      }),
+      fetch(`http://127.0.0.1:${port}/api/tablet-hello`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ versionName: '99.0.0', versionCode: 990000, transport: 'usb' })
+      })
+    ]);
+    assert.equal(helloOldRes.status, 200);
+    const helloOld = await helloOldRes.json();
+    assert.equal(helloOld.ok, true);
+    assert.equal(helloOld.updateAvailable, true);
+    assert.ok(helloOld.targetVersion);
+
+    assert.equal(helloNewRes.status, 200);
+    const helloNew = await helloNewRes.json();
+    assert.equal(helloNew.ok, true);
+    assert.equal(helloNew.updateAvailable, false);
+    assert.equal(helloNew.updateStarted, false);
 
     assert.equal(updateRes.status, 200);
     const updateInfo = await updateRes.json();
@@ -381,15 +421,27 @@ test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls lay
     assert.equal(updateInfo.installerName, 'SC-Telemetry-MFD-Bridge-Setup-v9.9.9.exe');
 
     // Security checks: block cross-origin CSRF, cross-origin WebSocket hijack, and path traversal
-    const [csrfRes, traversalRes] = await Promise.all([
+    const [csrfRes, usbUpdateCsrfRes, helloCsrfRes, traversalRes] = await Promise.all([
       fetch(`http://127.0.0.1:${port}/api/controls-layout`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
         body: JSON.stringify({ situations: {} })
       }),
+      fetch(`http://127.0.0.1:${port}/api/usb/update`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+        body: JSON.stringify({})
+      }),
+      fetch(`http://127.0.0.1:${port}/api/tablet-hello`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+        body: JSON.stringify({ versionName: '0.1.0', versionCode: 100 })
+      }),
       fetch(`http://127.0.0.1:${port}/..%2fserver.js`)
     ]);
     assert.equal(csrfRes.status, 403);
+    assert.equal(usbUpdateCsrfRes.status, 403);
+    assert.equal(helloCsrfRes.status, 403);
     assert.equal(traversalRes.status, 404);
 
     await new Promise((resolve, reject) => {

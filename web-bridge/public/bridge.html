@@ -138,16 +138,21 @@
       <!-- CARD 3: USB ANDROID TABLETS + QUICK SYNC -->
       <section class="card card-span-2">
         <div class="card-header">
-          <span class="card-title">USB-CONNECTED ANDROID TABLETS</span>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="card-title">USB-CONNECTED ANDROID TABLETS</span>
+            <span id="usbTargetApkBadge" class="pill pill-off">APK: ---</span>
+          </div>
           <div class="btn-row compact">
             <button id="btnRefreshUsb" class="btn" type="button">REFRESH USB</button>
+            <button id="btnUpdateUsbTablets" class="btn btn-amber" type="button" title="Check all connected USB tablets and install/update the bundled Android APK if needed">UPDATE TABLETS</button>
             <button id="btnSyncUsbPanel" class="btn btn-green" type="button">SYNC CONTROLS TO USB</button>
           </div>
         </div>
 
         <p class="card-note">
-          Clicking <b>SYNC CONTROLS TO USB</b> pushes your custom <code>controls-layout.json</code> directly to every connected USB Android tablet
-          and ensures <code>adb reverse tcp:2942</code> is active — tablets hot-reload the updated controls within ~2 seconds without rebuilding the APK.
+          Connected USB Android tablets are <b>checked and updated automatically</b> when the Bridge opens, when a tablet is plugged in,
+          or when the tablet launches SC Telemetry MFD. Clicking <b>SYNC CONTROLS TO USB</b> pushes your custom
+          <code>controls-layout.json</code> and keeps <code>adb reverse</code> active — tablets hot-reload controls within ~2 seconds.
         </p>
 
         <div id="usbStatusBanner" class="usb-banner hidden"></div>
@@ -322,12 +327,12 @@
           </section>
 
           <section class="help-section">
-            <div class="help-section-title">4. USB ANDROID TABLETS &amp; SYNC USB</div>
+            <div class="help-section-title">4. USB ANDROID TABLETS &amp; AUTO-UPDATES</div>
             <ol class="help-list">
               <li>Enable <b>USB Debugging</b> on your Android 8.1+ tablet, plug it in, and tap <b>Allow</b> on the tablet prompt.</li>
-              <li>Click <b>SYNC USB</b> in the top bar (or <b>SAVE &amp; SYNC USB</b> in the editor) to push your custom <code>controls-layout.json</code> and map <code>adb reverse tcp:2942</code> in under a second — tablets hot-reload controls automatically with no APK rebuild.</li>
-              <li>In the Android app, tap <b>CONNECT &rarr; USB (127.0.0.1)</b> and paste your Star Citizen passphrase.</li>
-              <li>Settings &amp; layouts are stored locally at: <code id="helpDataDir">---</code></li>
+              <li>When you open the Bridge (or launch the SC Telemetry MFD app on a USB tablet), the Bridge automatically checks each tablet's version, installs updates from the bundled APK if needed, and relaunches the app.</li>
+              <li>Click <b>SYNC USB</b> in the top bar (or <b>SAVE &amp; SYNC USB</b> in the editor) to push custom <code>controls-layout.json</code> changes — tablets hot-reload controls automatically with no reinstall.</li>
+              <li>In the Android app, tap <b>CONNECT &rarr; USB (127.0.0.1)</b> and paste your Star Citizen passphrase. Settings &amp; layouts are stored at: <code id="helpDataDir">---</code></li>
             </ol>
           </section>
         </div>

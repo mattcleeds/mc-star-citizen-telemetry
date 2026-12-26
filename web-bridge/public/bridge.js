@@ -181,6 +181,9 @@
       if (bridgeInfo.updateInfo) {
         renderUpdateInfo(bridgeInfo.updateInfo);
       }
+      if (bridgeInfo.usbUpdateState && bridgeInfo.usbUpdateState.message) {
+        renderUsbUpdateState(bridgeInfo.usbUpdateState, false);
+      }
       if (bridgeInfo.localUrl) {
         $('localUrlPill').textContent = bridgeInfo.localUrl;
       }
@@ -200,11 +203,63 @@
     } catch (_) {}
   }
 
+  function renderUsbUpdateState(state, showToastFeedback = true) {
+    if (!state) return;
+    const banner = $('usbStatusBanner');
+    const updateBtn = $('btnUpdateUsbTablets');
+    if (updateBtn) {
+      updateBtn.disabled = state.state === 'updating';
+      updateBtn.textContent = state.state === 'updating' ? 'UPDATING...' : 'UPDATE TABLETS';
+    }
+
+    if (!state.message) {
+      if (state.state === 'idle') banner.classList.add('hidden');
+      return;
+    }
+
+    banner.classList.remove('hidden', 'ok', 'warn', 'err');
+    let tone = 'ok';
+    if (state.state === 'updating') {
+      banner.classList.add('warn');
+      tone = 'warn';
+    } else if (state.state === 'error') {
+      banner.classList.add('err');
+      tone = 'err';
+    } else if (state.state === 'idle') {
+      banner.classList.add('warn');
+      tone = 'warn';
+    } else {
+      banner.classList.add('ok');
+      tone = 'ok';
+    }
+    banner.textContent = state.message;
+
+    if (showToastFeedback) {
+      showToast(state.message, tone);
+    }
+    if (state.state === 'updated' || state.state === 'error' || state.state === 'up_to_date') {
+      refreshUsbDevices();
+    }
+  }
+
   async function refreshUsbDevices() {
     const listEl = $('usbDevicesList');
+    const apkBadge = $('usbTargetApkBadge');
     try {
       const res = await fetch('/api/usb/devices');
       const data = await res.json();
+      if (apkBadge) {
+        if (data.targetApk && data.targetApk.versionName) {
+          apkBadge.textContent = `TARGET APK v${data.targetApk.versionName}`;
+          setPillTone(apkBadge, 'cyan');
+        } else if (data.targetApk) {
+          apkBadge.textContent = 'TARGET APK READY';
+          setPillTone(apkBadge, 'cyan');
+        } else {
+          apkBadge.textContent = 'NO BUNDLED APK';
+          setPillTone(apkBadge, 'off');
+        }
+      }
       if (!data.adbAvailable || data.error) {
         listEl.innerHTML = `<div class="empty-note">${escapeHtml(data.error || 'ADB unavailable')}</div>`;
         return;
@@ -213,25 +268,71 @@
         listEl.innerHTML = '<div class="empty-note">No USB Android tablets detected. Connect a tablet with USB Debugging enabled and tap REFRESH USB.</div>';
         return;
       }
+      const targetVer = data.targetApk && data.targetApk.versionName ? data.targetApk.versionName : '';
       listEl.innerHTML = '';
       for (const dev of data.devices) {
         const card = document.createElement('div');
         card.className = 'usb-card';
-        const pillClass = !dev.authorized ? 'pill-amber' : (dev.installed ? 'pill-green' : 'pill-cyan');
-        const pillText = !dev.authorized ? dev.state.toUpperCase() : (dev.installed ? `v${dev.versionName || '?'}` : 'NOT INSTALLED');
+        let pillClass = 'pill-green';
+        let pillText = `v${dev.versionName || '?'}`;
+        let metaText = 'Up to date — ready for instant controls layout sync & adb reverse';
+
+        if (!dev.authorized) {
+          pillClass = 'pill-amber';
+          pillText = dev.state.toUpperCase();
+          metaText = 'Unlock tablet and approve USB Debugging prompt';
+        } else if (!dev.installed) {
+          pillClass = 'pill-amber';
+          pillText = targetVer ? `INSTALL v${targetVer}` : 'NOT INSTALLED';
+          metaText = data.targetApk
+            ? `App not installed — click UPDATE TABLETS to install v${targetVer || 'latest'}`
+            : 'Authorized — no bundled APK available';
+        } else if (dev.updateNeeded) {
+          pillClass = 'pill-amber';
+          pillText = `v${dev.versionName || '?'} -> v${targetVer || 'NEW'}`;
+          metaText = 'Update available — will auto-update or click UPDATE TABLETS now';
+        }
+
         card.innerHTML = `
           <div class="usb-card-top">
             <span class="usb-serial">${escapeHtml(dev.serial)}</span>
             <span class="pill ${pillClass}">${escapeHtml(pillText)}</span>
           </div>
-          <div class="usb-meta">${dev.authorized
-            ? (dev.installed ? 'Ready for instant controls layout sync & adb reverse' : 'Authorized — run sideload-and-connect.ps1 to install APK')
-            : 'Unlock tablet and approve USB Debugging prompt'}</div>
+          <div class="usb-meta">${escapeHtml(metaText)}</div>
         `;
         listEl.appendChild(card);
       }
     } catch (err) {
       listEl.innerHTML = `<div class="empty-note">USB query failed: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  async function updateUsbTabletsNow() {
+    const btn = $('btnUpdateUsbTablets');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'CHECKING...';
+    }
+    try {
+      const res = await fetch('/api/usb/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+      const data = await res.json();
+      if (data.usbUpdateState && data.usbUpdateState.message) {
+        renderUsbUpdateState(data.usbUpdateState, true);
+      } else if (!data.ok) {
+        showToast(data.error || 'USB tablet update failed', 'err');
+      }
+      await refreshUsbDevices();
+    } catch (err) {
+      showToast(`USB update error: ${err.message}`, 'err');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'UPDATE TABLETS';
+      }
     }
   }
 
@@ -854,6 +955,7 @@
           if (msg.data.actions) liveActionsState = msg.data.actions;
           if (msg.data.cachedLiveActions) cachedLiveActions = msg.data.cachedLiveActions;
           if (msg.data.controlsLayout && !isDirty) draftLayout = cloneLayout(msg.data.controlsLayout);
+          if (msg.data.usbUpdateState && msg.data.usbUpdateState.message) renderUsbUpdateState(msg.data.usbUpdateState, false);
           if (msg.data.snapshot) latestSnapshot = msg.data.snapshot;
           if (msg.data.config) applyConfigToForm(msg.data.config);
           renderConnectionStatus();
@@ -879,6 +981,9 @@
             draftLayout = cloneLayout(msg.data);
             renderEditorAll();
           }
+          break;
+        case 'usbUpdateStatus':
+          renderUsbUpdateState(msg.data, true);
           break;
         case 'snapshot':
           latestSnapshot = msg.data;
@@ -1038,6 +1143,7 @@
 
   $('btnQuickSyncUsb').addEventListener('click', () => syncUsbNow(isDirty));
   $('btnSyncUsbPanel').addEventListener('click', () => syncUsbNow(isDirty));
+  $('btnUpdateUsbTablets').addEventListener('click', updateUsbTabletsNow);
   $('btnRefreshUsb').addEventListener('click', refreshUsbDevices);
 
   $('btnQuitBridge').addEventListener('click', async () => {

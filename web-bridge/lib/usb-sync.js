@@ -3,8 +3,10 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const { compareSemver } = require('./update-checker');
 
 const PACKAGE_ID = 'com.sctelemetry.mfd';
+const MAIN_ACTIVITY = `${PACKAGE_ID}/.MainActivity`;
 const REMOTE_FILES_DIR = `/sdcard/Android/data/${PACKAGE_ID}/files`;
 const REMOTE_LAYOUT_PATH = `${REMOTE_FILES_DIR}/controls-layout.json`;
 
@@ -19,6 +21,61 @@ function findAdbExecutable(bridgeDir) {
   }
 
   return 'adb';
+}
+
+function findTargetApk(bridgeDir, repoRoot) {
+  const candidates = [];
+  if (bridgeDir) {
+    candidates.push({
+      apkPath: path.join(bridgeDir, 'apk', 'app-debug.apk'),
+      metaPath: path.join(bridgeDir, 'apk', 'output-metadata.json'),
+      source: 'bundled'
+    });
+  }
+  if (repoRoot) {
+    candidates.push({
+      apkPath: path.join(repoRoot, 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk'),
+      metaPath: path.join(repoRoot, 'app', 'build', 'outputs', 'apk', 'debug', 'output-metadata.json'),
+      source: 'repo'
+    });
+  }
+
+  for (const cand of candidates) {
+    if (!fs.existsSync(cand.apkPath)) continue;
+    let versionCode = -1;
+    let versionName = '';
+    if (fs.existsSync(cand.metaPath)) {
+      try {
+        const meta = JSON.parse(fs.readFileSync(cand.metaPath, 'utf8').replace(/^\uFEFF/, ''));
+        if (meta && Array.isArray(meta.elements) && meta.elements.length > 0) {
+          versionCode = Number(meta.elements[0].versionCode) || -1;
+          versionName = String(meta.elements[0].versionName || '').trim();
+        }
+      } catch (_) {}
+    }
+    return {
+      apkPath: cand.apkPath,
+      metaPath: cand.metaPath,
+      source: cand.source,
+      versionCode,
+      versionName
+    };
+  }
+  return null;
+}
+
+function isTabletUpdateNeeded(device, targetApk) {
+  if (!device || !device.authorized || !targetApk) return false;
+  if (!device.installed) return true;
+  if (targetApk.versionName && device.versionName) {
+    const cmp = compareSemver(targetApk.versionName, device.versionName);
+    if (cmp > 0) return true;
+    if (cmp < 0) return false;
+  }
+  if (targetApk.versionCode > 0 && device.versionCode > 0) {
+    return targetApk.versionCode > device.versionCode;
+  }
+  return false;
 }
 
 function runAdb(adbExe, args, timeoutMs = 10000) {
@@ -61,13 +118,15 @@ async function queryInstalledVersion(adbExe, serial) {
   };
 }
 
-async function listUsbDevices(bridgeDir) {
+async function listUsbDevices(bridgeDir, repoRoot) {
   const adbExe = findAdbExecutable(bridgeDir);
+  const targetApk = findTargetApk(bridgeDir, repoRoot);
   const res = await runAdb(adbExe, ['devices'], 6000);
   if (!res.ok) {
     return {
       adbAvailable: !res.missing,
       adbPath: adbExe,
+      targetApk: targetApk ? { versionName: targetApk.versionName, versionCode: targetApk.versionCode, source: targetApk.source } : null,
       error: res.missing ? 'adb.exe not found (install Android Platform Tools or connect via Wi-Fi)' : res.stderr.trim(),
       devices: []
     };
@@ -81,14 +140,16 @@ async function listUsbDevices(bridgeDir) {
     if (authMatch) {
       const serial = authMatch[1];
       const pkg = await queryInstalledVersion(adbExe, serial);
-      devices.push({
+      const dev = {
         serial,
         state: 'device',
         authorized: true,
         installed: pkg.installed,
         versionCode: pkg.versionCode,
         versionName: pkg.versionName
-      });
+      };
+      dev.updateNeeded = isTabletUpdateNeeded(dev, targetApk);
+      devices.push(dev);
       continue;
     }
     const unauthMatch = trimmed.match(/^(\S+)\s+(unauthorized|offline)$/);
@@ -99,7 +160,8 @@ async function listUsbDevices(bridgeDir) {
         authorized: false,
         installed: false,
         versionCode: -1,
-        versionName: ''
+        versionName: '',
+        updateNeeded: false
       });
     }
   }
@@ -107,13 +169,24 @@ async function listUsbDevices(bridgeDir) {
   return {
     adbAvailable: true,
     adbPath: adbExe,
+    targetApk: targetApk ? { versionName: targetApk.versionName, versionCode: targetApk.versionCode, source: targetApk.source } : null,
     error: null,
     devices
   };
 }
 
-async function syncControlsToUsb({ bridgeDir, layoutFilePath, port = 2942 }) {
-  const discovery = await listUsbDevices(bridgeDir);
+async function mapReversePorts(adbExe, serial, scPort, webPort) {
+  const revSc = await runAdb(adbExe, ['-s', serial, 'reverse', `tcp:${scPort}`, `tcp:${scPort}`], 5000);
+  let revWebOk = true;
+  if (webPort && webPort > 0 && webPort !== scPort) {
+    const revWeb = await runAdb(adbExe, ['-s', serial, 'reverse', `tcp:${webPort}`, `tcp:${webPort}`], 5000);
+    revWebOk = revWeb.ok;
+  }
+  return { ok: revSc.ok, webMapped: revWebOk, error: revSc.ok ? null : revSc.stderr.trim() };
+}
+
+async function syncControlsToUsb({ bridgeDir, repoRoot, layoutFilePath, port = 2942, webPort = 8080 }) {
+  const discovery = await listUsbDevices(bridgeDir, repoRoot);
   if (!discovery.adbAvailable || discovery.error) {
     return {
       ok: false,
@@ -161,11 +234,11 @@ async function syncControlsToUsb({ bridgeDir, layoutFilePath, port = 2942 }) {
       }
     }
 
-    const revRes = await runAdb(discovery.adbPath, ['-s', dev.serial, 'reverse', `tcp:${port}`, `tcp:${port}`], 5000);
-    if (revRes.ok) {
+    const rev = await mapReversePorts(discovery.adbPath, dev.serial, port, webPort);
+    if (rev.ok) {
       item.reverseMapped = true;
     } else if (!item.error) {
-      item.error = `adb reverse failed: ${revRes.stderr.trim()}`;
+      item.error = `adb reverse failed: ${rev.error}`;
     }
 
     item.ok = item.reverseMapped && (!layoutFilePath || item.layoutPushed);
@@ -183,10 +256,126 @@ async function syncControlsToUsb({ bridgeDir, layoutFilePath, port = 2942 }) {
   };
 }
 
+/**
+ * Checks all connected USB Android tablets against the bundled/local APK and automatically
+ * installs updates, pushes controls-layout.json, maps adb reverse (2942 + webPort), and
+ * relaunches the updated app on any tablet that was upgraded.
+ */
+async function checkAndUpdateUsbTablets({
+  bridgeDir,
+  repoRoot,
+  layoutFilePath,
+  port = 2942,
+  webPort = 8080,
+  forceInstall = false,
+  skipSerials = null,
+  onProgress = null
+}) {
+  const discovery = await listUsbDevices(bridgeDir, repoRoot);
+  const targetApk = findTargetApk(bridgeDir, repoRoot);
+
+  if (!discovery.adbAvailable || discovery.error) {
+    return {
+      ok: false,
+      adbAvailable: discovery.adbAvailable,
+      error: discovery.error || 'ADB unavailable',
+      targetApk: discovery.targetApk,
+      devices: [],
+      updatedCount: 0,
+      results: []
+    };
+  }
+
+  const authorized = discovery.devices.filter((d) => d.authorized);
+  if (authorized.length === 0) {
+    return {
+      ok: true,
+      adbAvailable: true,
+      error: null,
+      targetApk: discovery.targetApk,
+      devices: discovery.devices,
+      updatedCount: 0,
+      results: []
+    };
+  }
+
+  const results = [];
+  let updatedCount = 0;
+
+  for (const dev of authorized) {
+    const needsUpdate = Boolean(targetApk && (forceInstall || isTabletUpdateNeeded(dev, targetApk)));
+    const item = {
+      serial: dev.serial,
+      previousVersion: dev.versionName || '',
+      targetVersion: targetApk ? targetApk.versionName : '',
+      updated: false,
+      skipped: false,
+      relaunchOk: false,
+      reverseMapped: false,
+      layoutPushed: false,
+      ok: true,
+      error: null
+    };
+
+    if (needsUpdate && (!skipSerials || !skipSerials.has(dev.serial) || forceInstall)) {
+      if (typeof onProgress === 'function') {
+        onProgress({
+          state: 'updating',
+          serial: dev.serial,
+          fromVersion: dev.versionName || 'none',
+          toVersion: targetApk.versionName || 'latest'
+        });
+      }
+
+      const instRes = await runAdb(discovery.adbPath, ['-s', dev.serial, 'install', '-r', '-d', targetApk.apkPath], 60000);
+      if (instRes.ok) {
+        item.updated = true;
+        updatedCount++;
+        // Re-apply custom controls layout if present
+        if (layoutFilePath && fs.existsSync(layoutFilePath)) {
+          await runAdb(discovery.adbPath, ['-s', dev.serial, 'shell', 'mkdir', '-p', REMOTE_FILES_DIR], 5000);
+          const pushRes = await runAdb(discovery.adbPath, ['-s', dev.serial, 'push', layoutFilePath, REMOTE_LAYOUT_PATH], 8000);
+          item.layoutPushed = pushRes.ok;
+        }
+        // Map reverse ports before relaunch so app connects immediately on launch
+        const rev = await mapReversePorts(discovery.adbPath, dev.serial, port, webPort);
+        item.reverseMapped = rev.ok;
+        // Relaunch SC Telemetry MFD on the updated tablet
+        const launchRes = await runAdb(discovery.adbPath, ['-s', dev.serial, 'shell', 'am', 'start', '-n', MAIN_ACTIVITY], 6000);
+        item.relaunchOk = launchRes.ok;
+      } else {
+        item.ok = false;
+        item.error = `APK install failed: ${instRes.stderr.trim() || instRes.stdout.trim()}`;
+      }
+    } else {
+      item.skipped = true;
+      // Ensure reverse ports (including webPort for tablet-hello) are always mapped on connected tablets
+      const rev = await mapReversePorts(discovery.adbPath, dev.serial, port, webPort);
+      item.reverseMapped = rev.ok;
+    }
+
+    results.push(item);
+  }
+
+  return {
+    ok: results.every((r) => r.ok),
+    adbAvailable: true,
+    error: results.some((r) => !r.ok) ? results.find((r) => !r.ok).error : null,
+    targetApk: discovery.targetApk,
+    devices: discovery.devices,
+    updatedCount,
+    results
+  };
+}
+
 module.exports = {
   PACKAGE_ID,
+  MAIN_ACTIVITY,
   REMOTE_LAYOUT_PATH,
   findAdbExecutable,
+  findTargetApk,
+  isTabletUpdateNeeded,
   listUsbDevices,
-  syncControlsToUsb
+  syncControlsToUsb,
+  checkAndUpdateUsbTablets
 };

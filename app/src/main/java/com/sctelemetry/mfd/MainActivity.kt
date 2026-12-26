@@ -15,6 +15,7 @@ import android.view.WindowManager
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -43,6 +44,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import sc.game.telemetry.v1.Api.TriggerGameActionStatus
 import sc.game.telemetry.v1.Types.ActorFrame
 import sc.game.telemetry.v1.Types.Availability
@@ -56,6 +59,8 @@ import sc.game.telemetry.v1.Types.VehicleDoorState
 import sc.game.telemetry.v1.Types.VehicleMasterMode
 import sc.game.telemetry.v1.Types.VehicleState
 import sc.game.telemetry.v1.Types.WeaponsFrame
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -80,6 +85,7 @@ class MainActivity : AppCompatActivity() {
     private var customControlsLayout: CustomControlsLayout? = null
     private var lastLayoutStamp: Long = Long.MIN_VALUE
     private var lastLayoutPollMs: Long = 0L
+    private var lastBridgeHelloMs: Long = 0L
     private var lastBuiltControlsKey: String? = null
     private var lastBuiltPinnedKey: String? = null
     private var lastRenderedEvents: List<com.sctelemetry.mfd.data.EventLogEntry>? = null
@@ -179,10 +185,81 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         refreshCustomControlsLayout(force = true)
         observeRepository()
+        notifyBridgeOnLaunch()
         uiHandler.removeCallbacks(refreshTick)
         uiHandler.post(refreshTick)
         if (cycleModesEnabled && TelemetryRepository.status.value is ConnectionStatus.DemoMode) {
             scheduleNextCycleTick()
+        }
+    }
+
+    /**
+     * Notifies the PC Bridge app when this tablet launches or resumes so USB-connected
+     * tablets can be version-checked and updated automatically if a newer APK is bundled.
+     */
+    private fun notifyBridgeOnLaunch() {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastBridgeHelloMs < BRIDGE_HELLO_DEBOUNCE_MS) return
+        lastBridgeHelloMs = now
+
+        val configuredHost = config.host.trim()
+        val candidates = mutableListOf("127.0.0.1" to "usb")
+        if (configuredHost.isNotEmpty() && configuredHost != "127.0.0.1" && !configuredHost.equals("localhost", ignoreCase = true)) {
+            candidates.add(configuredHost to "wifi")
+        }
+
+        statusJobs += uiScope.launch(Dispatchers.IO) {
+            for ((host, transport) in candidates) {
+                val reply = postTabletHello(host, BRIDGE_WEB_PORT, transport) ?: continue
+                val updateAvailable = reply.optBoolean("updateAvailable", false)
+                val updateStarted = reply.optBoolean("updateStarted", false)
+                val targetVersion = reply.optString("targetVersion", "").trim()
+                if (updateAvailable && targetVersion.isNotBlank()) {
+                    withContext(Dispatchers.Main) {
+                        val msg = if (updateStarted) {
+                            "Updating SC Telemetry MFD to v$targetVersion..."
+                        } else {
+                            "SC Telemetry MFD v$targetVersion available on Bridge"
+                        }
+                        Toast.makeText(
+                            this@MainActivity,
+                            msg,
+                            if (updateStarted) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                break
+            }
+        }
+    }
+
+    private fun postTabletHello(host: String, port: Int, transport: String): JSONObject? {
+        var conn: HttpURLConnection? = null
+        return try {
+            val url = URL("http://$host:$port/api/tablet-hello")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = if (transport == "usb") 800 else 1500
+                readTimeout = 1500
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+            val body = JSONObject().apply {
+                put("versionName", BuildConfig.VERSION_NAME)
+                put("versionCode", BuildConfig.VERSION_CODE)
+                put("transport", transport)
+            }.toString().toByteArray(Charsets.UTF_8)
+            conn.outputStream.use { it.write(body) }
+            if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                JSONObject(raw)
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
         }
     }
 
@@ -2082,6 +2159,8 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_ON_FOOT_COMBAT = "on_foot_combat"
         private const val KEY_CYCLE_MODES = "cycle_modes"
         private const val KEY_CYCLE_INDEX = "cycle_index"
+        private const val BRIDGE_WEB_PORT = 8080
+        private const val BRIDGE_HELLO_DEBOUNCE_MS = 10_000L
 
         private val DEMO_CYCLE_SEQUENCE = listOf(
             "demo_mode_scm",

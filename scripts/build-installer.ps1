@@ -95,6 +95,21 @@ try {
     Pop-Location
 }
 
+# Optionally bundle the built Android APK + metadata so the Bridge can auto-update USB tablets offline
+$builtApk = Join-Path $RepoRoot "app\build\outputs\apk\debug\app-debug.apk"
+$builtApkMeta = Join-Path $RepoRoot "app\build\outputs\apk\debug\output-metadata.json"
+if (Test-Path $builtApk) {
+    $apkDest = Join-Path $StageDir "apk"
+    New-Item -ItemType Directory -Path $apkDest -Force | Out-Null
+    Copy-Item -Path $builtApk -Destination $apkDest -Force
+    if (Test-Path $builtApkMeta) {
+        Copy-Item -Path $builtApkMeta -Destination $apkDest -Force
+    }
+    Write-Host "Bundled Android APK into stage\apk for automatic USB tablet updates." -ForegroundColor Green
+} else {
+    Write-Host "No built Android APK found at $builtApk; run .\scripts\build-apk.ps1 first to bundle auto-update APK." -ForegroundColor Yellow
+}
+
 # Optionally bundle adb.exe + DLLs if present so USB SYNC works out of the box
 if ($IncludeAdb) {
     $sdkCandidates = @(

@@ -48,12 +48,13 @@ A companion **Multi-Function Display (MFD)** and **Touch Controls Deck** for **S
 
 ### Option B — Android Tablets (Android 8.1+)
 
-1. Download **`app-debug.apk`** from the [**Releases**](https://github.com/mattcleeds/mc-star-citizen-telemetry/releases/latest) page and install it on your tablet (or plug your tablet into your PC with USB Debugging enabled and run `.\scripts\sideload-and-connect.ps1`).
-2. **Over USB (keeps tablet charged & Star Citizen on Local Only)**:
+1. **Over USB (keeps tablet charged & auto-updates automatically)**:
    - Enable **USB Debugging** on the tablet, plug it into your gaming PC, and tap **Allow** on the tablet prompt.
-   - In the PC Bridge Control Center, click **SYNC USB** (this links the tablet over USB and syncs any custom Controls layouts).
+   - Launch **SC Telemetry MFD Bridge** on your PC — it automatically installs or updates the **SC Telemetry MFD** app on every connected USB tablet (and also checks for updates whenever you launch the app on a USB tablet), then relaunches it.
    - Open **SC Telemetry MFD** on the tablet, tap **CONNECT → USB (127.0.0.1)**, paste your Star Citizen passphrase, and tap **CONNECT**.
-3. **Over Wi-Fi (no USB cable)**:
+   - Click **SYNC USB** in the Bridge Control Center anytime to push custom Controls layouts to your USB tablets.
+2. **Over Wi-Fi (no USB cable)**:
+   - Download **`app-debug.apk`** from the [**Releases**](https://github.com/mattcleeds/mc-star-citizen-telemetry/releases/latest) page and install it on your tablet.
    - On your trusted home network, set Star Citizen's **Local Services Access** to **External** and allow port `2942` in Windows Firewall.
    - In the tablet app, tap **CONNECT**, enter your gaming PC's local IP address and port `2942`, paste your passphrase, and tap **CONNECT**.
 
