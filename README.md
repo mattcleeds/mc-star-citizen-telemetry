@@ -1,6 +1,8 @@
 # SC Telemetry MFD
 
-A companion **Multi-Function Display (MFD)** and **Touch Controls Deck** for **Star Citizen** that turns iPads, Android tablets, phones, or secondary monitors into live cockpit displays.
+A companion **Multi-Function Display (MFD)** and **Touch Controls Deck** for **Star Citizen** that turns iPads, Android tablets, or secondary monitors into live cockpit displays.
+
+> **Note:** A minimum screen size of 8" is recommended.
 
 ---
 
@@ -16,7 +18,7 @@ A companion **Multi-Function Display (MFD)** and **Touch Controls Deck** for **S
 - **Touch Controls Deck**:
   - **MAIN**, **EMOTES**, and **ALL** tabs with a top favourites bar (**Wipe Visor** always pinned first) and long-press support for holdable actions.
   - **Visual Controls Editor** (built into the PC Bridge): Cherry-pick which real Star Citizen actions appear in each situation (including optional dedicated **Copilot** and **Gunner** control layouts), rename button labels, and organize sections. Changes sync live to iPads/browsers and push in one click to USB Android tablets.
-- **Multi-Device Support**: Run any mix of iPads, phones, browsers, and Android tablets at the same time — each screen independently toggles between **MFD** and **CONTROLS**.
+- **Multi-Device Support**: Run any mix of iPads, Android tablets, and browsers at the same time — each screen independently toggles between **MFD** and **CONTROLS**.
 - **Built-in Demo Mode**: Preview every mode and seat (including Copilot, Gunner, Mining, Salvage, and On Foot) without launching Star Citizen, with an optional auto-cycling **Cycle Modes** toggle.
 - **Built-in Help & Update Alerts**: The PC Bridge includes a Quick-Start Guide and automatically notifies you when a newer GitHub Release is available.
 
@@ -35,7 +37,7 @@ A companion **Multi-Function Display (MFD)** and **Touch Controls Deck** for **S
 
 ## Step 2: Install & Connect
 
-### Option A — iPad, Phone, Tablet, or Browser (Recommended)
+### Option A — iPad, Android Tablet, or Browser over Wi-Fi (Recommended — No App Install Needed)
 
 1. Download **`SC-Telemetry-MFD-Bridge-Setup-vX.Y.Z.exe`** from the [**Releases**](https://github.com/mattcleeds/mc-star-citizen-telemetry/releases/latest) page and run it.
    - Installs for your Windows user account (no administrator prompt needed).
@@ -43,19 +45,20 @@ A companion **Multi-Function Display (MFD)** and **Touch Controls Deck** for **S
 2. Launch **SC Telemetry MFD Bridge** from the Start Menu to open the **Bridge Control Center**.
 3. Paste your Star Citizen passphrase and click **CONNECT** *(leave the host and port at their defaults)*.
    - Allow the Bridge through **Windows Firewall on Private networks** if prompted so tablets on your Wi-Fi can reach it.
-4. On your **iPad, phone, or tablet**, scan the **QR code** shown in the Bridge Control Center (or type the displayed address into Safari/Chrome).
-   - **iPad Full-Screen Tip**: In Safari, tap **Share → Add to Home Screen**, then open **SC MFD** from your Home Screen to hide browser bars.
+4. On your **iPad or Android tablet**, scan the **QR code** shown in the Bridge Control Center (or open the displayed `http://<pc-ip>:8080` address in Safari/Chrome).
+   - **Full-Screen Tip**: In iPad Safari (or Android Chrome), tap **Share / Menu → Add to Home Screen**, then open **SC MFD** from your Home Screen to hide browser bars.
 
-### Option B — Android Tablets (Android 8.1+)
+### Option B — Native Android App (Android 8.1+)
 
-1. **Over USB (keeps tablet charged & auto-updates automatically)**:
+1. **Over USB via PC Bridge (keeps tablet charged & auto-updates automatically)**:
    - Enable **USB Debugging** on the tablet, plug it into your gaming PC, and tap **Allow** on the tablet prompt.
-   - Launch **SC Telemetry MFD Bridge** on your PC — it automatically installs or updates the **SC Telemetry MFD** app on every connected USB tablet (and also checks for updates whenever you launch the app on a USB tablet), then relaunches it.
+   - Launch **SC Telemetry MFD Bridge** on your PC — it automatically installs or updates the **SC Telemetry MFD** app on every connected USB tablet (no manual APK download required) and relaunches it.
    - Open **SC Telemetry MFD** on the tablet, tap **CONNECT → USB (127.0.0.1)**, paste your Star Citizen passphrase, and tap **CONNECT**.
    - Click **SYNC USB** in the Bridge Control Center anytime to push custom Controls layouts to your USB tablets.
-2. **Over Wi-Fi (no USB cable)**:
+2. **Standalone over Wi-Fi (Optional — without running the PC Bridge)**:
+   - Only needed if you want to connect an Android tablet directly to Star Citizen without the PC Bridge (for Wi-Fi with the Bridge, use **Option A** above on port `8080` instead).
    - Download **`app-debug.apk`** from the [**Releases**](https://github.com/mattcleeds/mc-star-citizen-telemetry/releases/latest) page and install it on your tablet.
-   - On your trusted home network, set Star Citizen's **Local Services Access** to **External** and allow port `2942` in Windows Firewall.
+   - On your trusted home network, set Star Citizen's **Local Services Access** to **External** and allow port `2942` in Windows Firewall if prompted.
    - In the tablet app, tap **CONNECT**, enter your gaming PC's local IP address and port `2942`, paste your passphrase, and tap **CONNECT**.
 
 ---
