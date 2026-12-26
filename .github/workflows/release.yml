@@ -42,7 +42,7 @@ jobs:
           cache-dependency-path: web-bridge/package-lock.json
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -57,7 +57,7 @@ jobs:
       - name: Run Android unit tests & build debug APK
         shell: pwsh
         run: |
-          .\gradlew.bat testDebugUnitTest assembleDebug
+          .\gradlew.bat testDebugUnitTest assembleDebug --no-daemon
 
       - name: Ensure Inno Setup (ISCC.exe) is installed
         shell: pwsh
