@@ -52,11 +52,8 @@ Launch Star Citizen and go to **Options > Comms, FOIP, VR & Head Tracking** (bot
 
 Requires **Node.js** on the gaming PC (no Mac, Xcode, or Apple Developer account needed). Star Citizen can remain on **Local Services Access = Local Only**.
 
-1. Start the Web Bridge on your gaming PC (double-click `scripts\start-web-bridge.bat` or run):
-   ```powershell
-   .\scripts\start-web-bridge.ps1
-   ```
-   *(Pass `-AlsoConnectUsb` to also update any connected USB Android tablets if outdated and map `adb reverse tcp:2942` in the same command, or `-Demo` to launch straight into Demo Mode.)*
+1. Start the **Bridge Control Center GUI** on your gaming PC (double-click `scripts\start-bridge-gui.bat` or run `.\scripts\start-bridge-gui.ps1`, which opens a frameless desktop window with connection setup, a scannable iPad QR code, a visual **Controls Screen Editor**, and a 1-click **SYNC USB** button) — or run the headless console bridge via `scripts\start-web-bridge.bat` / `.\scripts\start-web-bridge.ps1`.
+   *(Pass `-AlsoConnectUsb` to also update any connected USB Android tablets if outdated, sync `controls-layout.json`, and map `adb reverse tcp:2942` in the same command, or `-Demo` to launch straight into Demo Mode. To build a standalone per-user Windows installer with Inno Setup 7 or 6, run `.\scripts\build-installer.ps1`.)*
 2. Allow TCP port `8080` through Windows Firewall if prompted (Private/Home network).
 3. The terminal prints your PC's LAN URL (e.g. `http://192.168.1.50:8080`).
 4. **On your iPad (or phone / other tablet)**:

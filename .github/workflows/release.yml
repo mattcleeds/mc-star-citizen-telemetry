@@ -1,0 +1,136 @@
+name: Build & Publish Release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'web-bridge/**'
+      - '!web-bridge/test/**'
+      - 'installer/**'
+      - 'scripts/build-installer.ps1'
+      - 'app/src/main/**'
+      - 'app/build.gradle.kts'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'version.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build Bridge Installer & Android APK
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository (full history for auto-versioning)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: web-bridge/package-lock.json
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Install Web Bridge dependencies & run tests
+        shell: pwsh
+        run: |
+          npm --prefix web-bridge ci
+          npm --prefix web-bridge test
+
+      - name: Run Android unit tests & build debug APK
+        shell: pwsh
+        run: |
+          .\gradlew.bat testDebugUnitTest assembleDebug
+
+      - name: Ensure Inno Setup (ISCC.exe) is installed
+        shell: pwsh
+        run: |
+          $candidates = @(
+            (Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source),
+            (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 7\ISCC.exe"),
+            (Join-Path $env:ProgramFiles "Inno Setup 7\ISCC.exe"),
+            (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"),
+            (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe")
+          ) | Where-Object { $_ -and (Test-Path $_) }
+
+          if (-not $candidates) {
+            Write-Host "Installing Inno Setup via Chocolatey..."
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            Write-Host "Found Inno Setup: $($candidates | Select-Object -First 1)"
+          }
+
+      - name: Build Windows Bridge Installer
+        shell: pwsh
+        run: |
+          .\scripts\build-installer.ps1 -RequireInno
+
+      - name: Resolve version & verify release artifacts
+        id: meta
+        shell: pwsh
+        run: |
+          $verInfo = node -e "console.log(JSON.stringify(require('./web-bridge/lib/version').resolveAppVersion()))" | ConvertFrom-Json
+          $version = [string]$verInfo.version
+          $tag = "v$version"
+          $installerPath = "installer/dist/SC-Telemetry-MFD-Bridge-Setup-$tag.exe"
+          $apkPath = "app/build/outputs/apk/debug/app-debug.apk"
+
+          if (-not (Test-Path $installerPath)) {
+            Write-Error "Expected installer not found: $installerPath"
+            exit 1
+          }
+          if (-not (Test-Path $apkPath)) {
+            Write-Error "Expected APK not found: $apkPath"
+            exit 1
+          }
+
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "installer=$installerPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "apk=$apkPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Prepared release $tag with $installerPath and $apkPath"
+
+      - name: Create or update GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $installer = "${{ steps.meta.outputs.installer }}"
+          $apk = "${{ steps.meta.outputs.apk }}"
+
+          $ErrorActionPreference = 'Continue'
+          gh release view $tag *> $null
+          $exists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = 'Stop'
+
+          if ($exists) {
+            Write-Host "Release $tag already exists — updating attached artifacts..."
+            gh release upload $tag $installer $apk --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            Write-Host "Creating GitHub Release $tag..."
+            gh release create $tag $installer $apk `
+              --target main `
+              --title "SC Telemetry MFD $tag" `
+              --generate-notes
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

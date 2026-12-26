@@ -4,6 +4,10 @@ import com.sctelemetry.mfd.data.DemoTelemetrySimulator
 import com.sctelemetry.mfd.ui.ControlsCatalog
 import com.sctelemetry.mfd.ui.ControlsSituation
 import com.sctelemetry.mfd.ui.ControlsSubPage
+import com.sctelemetry.mfd.ui.CustomControlSection
+import com.sctelemetry.mfd.ui.CustomControlsLayout
+import com.sctelemetry.mfd.ui.CustomSituationLayout
+import com.sctelemetry.mfd.ui.SeatRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -182,5 +186,84 @@ class ControlsCatalogTest {
         )
         val sections = ControlsCatalog.buildSections(ControlsSubPage.MAIN, custom, ControlsSituation.VEHICLE_SCM_COMBAT)
         assertTrue(sections.flatMap { it.buttons }.any { it.actionName == "v_custom_future_subsystem" })
+    }
+
+    @Test
+    fun customControlsLayoutSupportsLabelsDeduplicationAndOptionalCopilotGunnerOverrides() {
+        val layout = CustomControlsLayout(
+            schemaVersion = 1,
+            updatedAt = "2026-12-26T15:00:00Z",
+            labels = mapOf("v_lights" to "HEADLIGHTS"),
+            situations = mapOf(
+                "VEHICLE_SCM_COMBAT" to CustomSituationLayout(
+                    enabled = true,
+                    pinned = listOf("visor_wipe", "v_lights"),
+                    sections = listOf(
+                        CustomControlSection(
+                            title = "CUSTOM COMBAT",
+                            actions = listOf("v_weapon_countermeasure_decoy_launch", "v_lights")
+                        )
+                    )
+                ),
+                "VEHICLE_COPILOT" to CustomSituationLayout(
+                    enabled = true,
+                    pinned = listOf("visor_wipe", "v_doors_toggle_lock_all"),
+                    sections = listOf(
+                        CustomControlSection(
+                            title = "COPILOT DECK",
+                            actions = listOf("v_power_toggle_shields", "v_power_toggle_weapons")
+                        )
+                    )
+                ),
+                "VEHICLE_GUNNER" to CustomSituationLayout(
+                    enabled = false,
+                    pinned = listOf("visor_wipe"),
+                    sections = emptyList()
+                )
+            )
+        )
+
+        val scmPinned = ControlsCatalog.resolvePinnedActions(
+            demoActions,
+            ControlsSituation.VEHICLE_SCM_COMBAT,
+            customLayout = layout,
+            seatRole = SeatRole.PILOT
+        )
+        assertEquals(listOf("visor_wipe", "v_lights"), scmPinned.map { it.actionName })
+        assertEquals("HEADLIGHTS", scmPinned[1].label)
+
+        val scmSections = ControlsCatalog.buildSections(
+            ControlsSubPage.MAIN,
+            demoActions,
+            ControlsSituation.VEHICLE_SCM_COMBAT,
+            customLayout = layout,
+            seatRole = SeatRole.PILOT
+        )
+        assertEquals(1, scmSections.size)
+        assertEquals("CUSTOM COMBAT", scmSections[0].title)
+        assertEquals(listOf("v_weapon_countermeasure_decoy_launch"), scmSections[0].buttons.map { it.actionName })
+
+        // Optional Copilot seat override takes precedence across any operator mode
+        val cpPinned = ControlsCatalog.resolvePinnedActions(
+            demoActions,
+            ControlsSituation.VEHICLE_NAV,
+            customLayout = layout,
+            seatRole = SeatRole.COPILOT
+        )
+        assertEquals(listOf("visor_wipe", "v_doors_toggle_lock_all"), cpPinned.map { it.actionName })
+        val cpSections = ControlsCatalog.buildSections(
+            ControlsSubPage.MAIN,
+            demoActions,
+            ControlsSituation.VEHICLE_NAV,
+            customLayout = layout,
+            seatRole = SeatRole.COPILOT
+        )
+        assertEquals("COPILOT DECK", cpSections[0].title)
+
+        // Disabled Gunner override falls back to automatic VEHICLE_TURRET defaults
+        assertEquals(
+            "VEHICLE_TURRET",
+            ControlsCatalog.resolveEffectiveControlsKey(ControlsSituation.VEHICLE_TURRET, SeatRole.GUNNER, layout)
+        )
     }
 }

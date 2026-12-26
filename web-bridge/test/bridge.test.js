@@ -9,8 +9,12 @@ const WebSocket = require('ws');
 const { DemoTelemetrySimulator } = require('../lib/demo-simulator');
 const { createBridgeServer } = require('../server');
 const { resolveAppVersion } = require('../lib/version');
+const { compareSemver, createUpdateChecker } = require('../lib/update-checker');
+const { generateQrSvg, encodeQrMatrix } = require('../lib/qr-svg');
+const { SITUATIONS, generateControlsChecklistMarkdown } = require('../export-controls');
 const logic = require('../public/controls-catalog');
 const silhouettes = require('../public/silhouette-registry');
+const os = require('node:os');
 
 const ASSETS_ROOT = path.resolve(__dirname, '..', '..', 'app', 'src', 'main', 'assets');
 
@@ -157,6 +161,19 @@ test('ControlsCatalog matches Android labels, favourites deduplication, and per-
   assert.ok(navMainNames.includes('v_quantum_drive_engage'));
 });
 
+test('export-controls generates per-situation cherry-pick markdown checklist for all situations', () => {
+  const actions = new DemoTelemetrySimulator().listActions();
+  const md = generateControlsChecklistMarkdown(actions, { source: 'Test' });
+  assert.ok(md.includes('# Star Citizen Live Controls — Cherry-Pick Checklist'));
+  assert.ok(md.includes('## 1. All Live Actions by Star Citizen Category'));
+  assert.ok(md.includes('## 2. Per-Situation Controls Checklists'));
+  for (const sit of SITUATIONS) {
+    assert.ok(md.includes(`### ${sit.id} — `), `Missing situation section ${sit.id}`);
+  }
+  assert.ok(md.includes('`visor_wipe`'));
+  assert.ok(md.includes('## 3. Emotes Sub-Page'));
+});
+
 test('ShipSilhouetteMatcher resolves bundled Android offline ship silhouette assets', () => {
   const indexJson = JSON.parse(fs.readFileSync(path.join(ASSETS_ROOT, 'ship_silhouette_index.json'), 'utf8').replace(/^\uFEFF/, ''));
   const entries = silhouettes.buildIndexEntries(indexJson);
@@ -173,13 +190,142 @@ test('ShipSilhouetteMatcher resolves bundled Android offline ship silhouette ass
   assert.equal(emptyKey, null, 'Empty ship name must not match');
 });
 
-test('HTTP + WebSocket bridge serves PWA UI, shared silhouettes, health check, and live demo streaming', async () => {
-  const app = createBridgeServer({ webPort: 0, noAutoConnect: true });
+test('Custom controls layout overrides pinned, MAIN, labels, and optional COPILOT/GUNNER seats', () => {
+  const actions = new DemoTelemetrySimulator().listActions();
+  const customLayout = {
+    schemaVersion: 1,
+    updatedAt: '2026-12-26T15:00:00.000Z',
+    labels: { v_lights: 'HEADLIGHTS' },
+    situations: {
+      VEHICLE_SCM_COMBAT: {
+        enabled: true,
+        pinned: ['visor_wipe', 'v_lights'],
+        sections: [{ title: 'MY COMBAT', actions: ['v_weapon_countermeasure_decoy_launch', 'v_lights'] }]
+      },
+      VEHICLE_COPILOT: {
+        enabled: true,
+        pinned: ['visor_wipe', 'v_doors_toggle_lock_all'],
+        sections: [{ title: 'COPILOT OPS', actions: ['v_power_toggle_shields', 'v_power_toggle_weapons'] }]
+      },
+      VEHICLE_GUNNER: {
+        enabled: false,
+        pinned: ['visor_wipe'],
+        sections: []
+      }
+    }
+  };
+
+  // Pilot SCM uses custom SCM layout, applies label override, and deduplicates v_lights from MAIN
+  const scmPinned = logic.resolvePinnedActions(actions, 'VEHICLE_SCM_COMBAT', customLayout, 'PILOT');
+  assert.deepEqual(scmPinned.map((p) => p.actionName), ['visor_wipe', 'v_lights']);
+  assert.equal(scmPinned[1].label, 'HEADLIGHTS');
+  const scmSections = logic.buildSections('MAIN', actions, 'VEHICLE_SCM_COMBAT', customLayout, 'PILOT');
+  assert.equal(scmSections.length, 1);
+  assert.equal(scmSections[0].title, 'MY COMBAT');
+  assert.deepEqual(scmSections[0].buttons.map((b) => b.actionName), ['v_weapon_countermeasure_decoy_launch']);
+
+  // Copilot uses enabled VEHICLE_COPILOT override regardless of operator mode
+  const cpPinned = logic.resolvePinnedActions(actions, 'VEHICLE_NAV', customLayout, 'COPILOT');
+  assert.deepEqual(cpPinned.map((p) => p.actionName), ['visor_wipe', 'v_doors_toggle_lock_all']);
+  const cpSections = logic.buildSections('MAIN', actions, 'VEHICLE_NAV', customLayout, 'COPILOT');
+  assert.equal(cpSections[0].title, 'COPILOT OPS');
+  assert.deepEqual(cpSections[0].buttons.map((b) => b.actionName), ['v_power_toggle_shields', 'v_power_toggle_weapons']);
+
+  // Gunner override is disabled -> falls back to automatic VEHICLE_TURRET defaults
+  const gnKey = logic.resolveEffectiveControlsKey('VEHICLE_TURRET', 'GUNNER', customLayout);
+  assert.equal(gnKey, 'VEHICLE_TURRET');
+  const gnSections = logic.buildSections('MAIN', actions, 'VEHICLE_TURRET', customLayout, 'GUNNER');
+  assert.ok(gnSections.length > 0);
+});
+
+test('QR SVG generator produces valid crisp SVG for LAN URLs', () => {
+  const mat = encodeQrMatrix('http://192.168.1.50:8080');
+  assert.ok(mat.length >= 25);
+  const svg = generateQrSvg('http://192.168.1.50:8080');
+  assert.ok(svg.startsWith('<svg '));
+  assert.ok(svg.includes('</svg>'));
+  assert.ok(svg.includes('<path d="M'));
+});
+
+test('GitHub Releases update checker compares semver, detects installer asset, and caches results', async () => {
+  assert.ok(compareSemver('1.0.15', '1.0.9') > 0);
+  assert.ok(compareSemver('1.1.0', '1.0.99') > 0);
+  assert.equal(compareSemver('v1.0.14', '1.0.14'), 0);
+  assert.ok(compareSemver('1.0.13', '1.0.14') < 0);
+
+  let fetchCount = 0;
+  const checker = createUpdateChecker({
+    currentVersion: '1.0.14',
+    fetcher: async () => {
+      fetchCount++;
+      return {
+        notFound: false,
+        release: {
+          tag_name: 'v1.0.16',
+          name: 'Release v1.0.16',
+          html_url: 'https://github.com/mattcleeds/mc-star-citizen-telemetry/releases/tag/v1.0.16',
+          body: 'New features and fixes',
+          published_at: '2026-12-26T16:00:00Z',
+          assets: [
+            {
+              name: 'SC-Telemetry-MFD-Bridge-Setup-v1.0.16.exe',
+              browser_download_url: 'https://github.com/mattcleeds/mc-star-citizen-telemetry/releases/download/v1.0.16/SC-Telemetry-MFD-Bridge-Setup-v1.0.16.exe'
+            }
+          ]
+        }
+      };
+    }
+  });
+
+  const first = await checker.check(false);
+  assert.equal(first.status, 'update_available');
+  assert.equal(first.updateAvailable, true);
+  assert.equal(first.latestVersion, '1.0.16');
+  assert.equal(first.installerName, 'SC-Telemetry-MFD-Bridge-Setup-v1.0.16.exe');
+  assert.equal(fetchCount, 1);
+
+  // Cached call should not hit fetcher again
+  const cached = await checker.check(false);
+  assert.equal(cached.latestVersion, '1.0.16');
+  assert.equal(fetchCount, 1);
+
+  // Forced call should refresh
+  await checker.check(true);
+  assert.equal(fetchCount, 2);
+
+  // 404 (no releases yet) handled gracefully
+  const emptyChecker = createUpdateChecker({
+    currentVersion: '1.0.14',
+    fetcher: async () => ({ notFound: true, release: null })
+  });
+  const noRel = await emptyChecker.check(true);
+  assert.equal(noRel.status, 'no_releases');
+  assert.equal(noRel.updateAvailable, false);
+});
+
+test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls layout live sync, and demo streaming', async () => {
+  const tmpDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-mfd-bridge-test-'));
+  const app = createBridgeServer({
+    webPort: 0,
+    noAutoConnect: true,
+    dataDir: tmpDataDir,
+    updateFetcher: async () => ({
+      notFound: false,
+      release: {
+        tag_name: 'v9.9.9',
+        html_url: 'https://github.com/mattcleeds/mc-star-citizen-telemetry/releases/tag/v9.9.9',
+        assets: [{ name: 'SC-Telemetry-MFD-Bridge-Setup-v9.9.9.exe', browser_download_url: 'https://example.invalid/setup.exe' }]
+      }
+    })
+  });
   const { port } = await app.start();
   try {
-    // 1. HTML + PWA manifest + shared Android silhouette assets
-    const [htmlRes, manifestRes, idxRes, healthRes] = await Promise.all([
+    // 1. HTML + Bridge Control Center GUI + PWA manifest + shared Android silhouette assets + bridge-info + update-check
+    const [htmlRes, bridgeHtmlRes, infoRes, updateRes, manifestRes, idxRes, healthRes] = await Promise.all([
       fetch(`http://127.0.0.1:${port}/`),
+      fetch(`http://127.0.0.1:${port}/bridge`),
+      fetch(`http://127.0.0.1:${port}/api/bridge-info`),
+      fetch(`http://127.0.0.1:${port}/api/update-check`),
       fetch(`http://127.0.0.1:${port}/manifest.webmanifest`),
       fetch(`http://127.0.0.1:${port}/assets/ship_silhouette_index.json`),
       fetch(`http://127.0.0.1:${port}/api/health`)
@@ -190,6 +336,27 @@ test('HTTP + WebSocket bridge serves PWA UI, shared silhouettes, health check, a
     assert.ok(html.includes('apple-mobile-web-app-capable'));
     assert.ok(html.includes('SC Telemetry MFD'));
     assert.ok(html.includes('id="modalVersion"'));
+
+    assert.equal(bridgeHtmlRes.status, 200);
+    const bridgeHtml = await bridgeHtmlRes.text();
+    assert.ok(bridgeHtml.includes('BRIDGE CONTROL CENTER'));
+    assert.ok(bridgeHtml.includes('CONTROLS EDITOR'));
+    assert.ok(bridgeHtml.includes('SYNC USB'));
+    assert.ok(bridgeHtml.includes('id="btnHelpGuide"'));
+    assert.ok(bridgeHtml.includes('id="helpModal"'));
+    assert.ok(bridgeHtml.includes('id="updateBanner"'));
+
+    assert.equal(updateRes.status, 200);
+    const updateInfo = await updateRes.json();
+    assert.equal(updateInfo.status, 'update_available');
+    assert.equal(updateInfo.updateAvailable, true);
+    assert.equal(updateInfo.latestVersion, '9.9.9');
+    assert.equal(updateInfo.installerName, 'SC-Telemetry-MFD-Bridge-Setup-v9.9.9.exe');
+
+    assert.equal(infoRes.status, 200);
+    const info = await infoRes.json();
+    assert.ok(info.version && info.version.display);
+    assert.ok(info.controlsLayout && info.controlsLayout.schemaVersion === 1);
 
     assert.equal(manifestRes.status, 200);
     const manifest = await manifestRes.json();
@@ -208,18 +375,27 @@ test('HTTP + WebSocket bridge serves PWA UI, shared silhouettes, health check, a
     assert.equal(health.version, expectedVersion.version);
     assert.equal(health.versionDisplay, expectedVersion.display);
 
-    // 2. WebSocket handshake -> startDemo -> receive snapshot + triggerAction
+    // 2. WebSocket handshake -> startDemo -> receive snapshot + live controlsLayout broadcast + triggerAction
     await new Promise((resolve, reject) => {
       const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
       let gotInit = false;
       let gotSnapshot = false;
+      let gotLayoutPush = false;
       let gotActionResult = false;
       const timer = setTimeout(() => {
         ws.close();
-        reject(new Error('Timed out waiting for WebSocket demo stream'));
+        reject(new Error('Timed out waiting for WebSocket demo stream & live controls layout sync'));
       }, 5000);
 
-      ws.on('message', (raw) => {
+      const maybeDone = () => {
+        if (gotInit && gotSnapshot && gotLayoutPush && gotActionResult) {
+          clearTimeout(timer);
+          ws.close();
+          resolve();
+        }
+      };
+
+      ws.on('message', async (raw) => {
         const msg = JSON.parse(String(raw));
         if (msg.type === 'init') {
           gotInit = true;
@@ -231,15 +407,29 @@ test('HTTP + WebSocket bridge serves PWA UI, shared silhouettes, health check, a
             assert.equal(msg.data.frame.actor.state.player_name, 'PLAYER');
             assert.ok(msg.data.cachedContract, 'Expected cached contract details');
             ws.send(JSON.stringify({ type: 'triggerAction', actionName: 'demo_mode_mining' }));
+            // PUT custom layout via REST and verify live broadcast over WebSocket
+            const putRes = await fetch(`http://127.0.0.1:${port}/api/controls-layout`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                labels: { v_lights: 'FLOODLIGHTS' },
+                situations: {
+                  VEHICLE_COPILOT: { enabled: true, pinned: ['visor_wipe'], sections: [] }
+                }
+              })
+            });
+            assert.equal(putRes.status, 200);
           }
+        } else if (msg.type === 'controlsLayout') {
+          gotLayoutPush = true;
+          assert.equal(msg.data.labels.v_lights, 'FLOODLIGHTS');
+          assert.equal(msg.data.situations.VEHICLE_COPILOT.enabled, true);
+          maybeDone();
         } else if (msg.type === 'actionResult') {
           gotActionResult = true;
           assert.equal(msg.data.actionName, 'demo_mode_mining');
           assert.equal(msg.data.status, 'TRIGGER_GAME_ACTION_STATUS_OK');
-          clearTimeout(timer);
-          ws.close();
-          assert.ok(gotInit && gotSnapshot && gotActionResult);
-          resolve();
+          maybeDone();
         }
       });
 
@@ -250,5 +440,6 @@ test('HTTP + WebSocket bridge serves PWA UI, shared silhouettes, health check, a
     });
   } finally {
     await app.close();
+    fs.rmSync(tmpDataDir, { recursive: true, force: true });
   }
 });

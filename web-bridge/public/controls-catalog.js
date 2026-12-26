@@ -465,16 +465,65 @@
     }
   }
 
-  function toSpec(a) {
+  function toSpec(a, labelOverrides) {
+    const custom = labelOverrides && typeof labelOverrides[a.action_name] === 'string' && labelOverrides[a.action_name].trim()
+      ? labelOverrides[a.action_name].trim()
+      : null;
     return {
       actionName: a.action_name,
-      label: TelemetryFormatters.formatActionLabel(a.action_name),
+      label: custom || TelemetryFormatters.formatActionLabel(a.action_name),
       holdable: Boolean(a.holdable),
       highlighted: false
     };
   }
 
-  function resolvePinnedActions(actions, situation) {
+  function resolveEffectiveControlsKey(situation, seatRole, customLayout) {
+    const situationsMap = customLayout && customLayout.situations ? customLayout.situations : null;
+    if (situationsMap) {
+      if (seatRole === 'COPILOT') {
+        const cp = situationsMap.VEHICLE_COPILOT;
+        if (cp && cp.enabled) return 'VEHICLE_COPILOT';
+      } else if (seatRole === 'GUNNER') {
+        const gn = situationsMap.VEHICLE_GUNNER;
+        if (gn && gn.enabled) return 'VEHICLE_GUNNER';
+      }
+    }
+    return situation;
+  }
+
+  function getActiveCustomSituation(situation, seatRole, customLayout) {
+    if (!customLayout || !customLayout.situations) return null;
+    const key = resolveEffectiveControlsKey(situation, seatRole, customLayout);
+    const entry = customLayout.situations[key];
+    if (entry && entry.enabled) return entry;
+    return null;
+  }
+
+  function resolvePinnedActions(actions, situation, customLayout, seatRole) {
+    const labelOverrides = customLayout && customLayout.labels ? customLayout.labels : null;
+    const customSit = getActiveCustomSituation(situation, seatRole, customLayout);
+    if (customSit && Array.isArray(customSit.pinned)) {
+      const byName = new Map((actions || []).map((a) => [a.action_name, a]));
+      const result = [];
+      const used = new Set();
+      for (const actionName of customSit.pinned) {
+        if (!actionName || used.has(actionName)) continue;
+        used.add(actionName);
+        const matched = byName.get(actionName);
+        const customLabel = labelOverrides && typeof labelOverrides[actionName] === 'string' && labelOverrides[actionName].trim()
+          ? labelOverrides[actionName].trim()
+          : null;
+        const isWipe = lc(actionName) === ACTION_WIPE_VISOR || (lc(actionName).includes('visor') && lc(actionName).includes('wipe'));
+        result.push({
+          actionName,
+          label: customLabel || (isWipe ? 'WIPE VISOR' : TelemetryFormatters.formatActionLabel(actionName)),
+          holdable: matched ? Boolean(matched.holdable) : false,
+          highlighted: isWipe
+        });
+      }
+      return result;
+    }
+
     const result = [];
     const used = new Set();
 
@@ -482,17 +531,23 @@
       const matched = actions.find((a) => !used.has(a.action_name) && matcher(a));
       if (matched) {
         used.add(matched.action_name);
+        const customLabel = labelOverrides && typeof labelOverrides[matched.action_name] === 'string' && labelOverrides[matched.action_name].trim()
+          ? labelOverrides[matched.action_name].trim()
+          : null;
         result.push({
           actionName: matched.action_name,
-          label: fallbackLabel,
+          label: customLabel || fallbackLabel,
           holdable: Boolean(matched.holdable),
           highlighted: Boolean(opts.highlighted)
         });
       } else if (fallbackName && !used.has(fallbackName)) {
         used.add(fallbackName);
+        const customLabel = labelOverrides && typeof labelOverrides[fallbackName] === 'string' && labelOverrides[fallbackName].trim()
+          ? labelOverrides[fallbackName].trim()
+          : null;
         result.push({
           actionName: fallbackName,
-          label: fallbackLabel,
+          label: customLabel || fallbackLabel,
           holdable: Boolean(opts.holdable),
           highlighted: Boolean(opts.highlighted)
         });
@@ -528,13 +583,13 @@
     return result;
   }
 
-  function buildEmoteSections(actions) {
+  function buildEmoteSections(actions, labelOverrides) {
     const emotes = actions.filter(isEmoteAction);
     if (emotes.length === 0) return [];
     const tactical = [], social = [], other = [];
     for (const a of emotes) {
       const n = lc(a.action_name);
-      const spec = toSpec(a);
+      const spec = toSpec(a, labelOverrides);
       if (TACTICAL_EMOTE_KEYWORDS.some((k) => n.includes(k))) tactical.push(spec);
       else if (SOCIAL_EMOTE_KEYWORDS.some((k) => n.includes(k))) social.push(spec);
       else other.push(spec);
@@ -546,20 +601,43 @@
     return out;
   }
 
-  function buildAllSections(actions) {
+  function buildAllSections(actions, labelOverrides) {
     if (!actions.length) return [];
     const groups = new Map();
     for (const a of actions) {
       const cat = (a.category || 'GENERAL').trim().toUpperCase() || 'GENERAL';
       if (!groups.has(cat)) groups.set(cat, []);
-      groups.get(cat).push(toSpec(a));
+      groups.get(cat).push(toSpec(a, labelOverrides));
     }
     return [...groups.entries()].map(([title, buttons]) => ({ title, buttons }));
   }
 
-  function buildMainSections(actions, situation) {
+  function buildMainSections(actions, situation, customLayout, seatRole) {
     if (!actions.length) return [];
-    const pinnedNames = new Set(resolvePinnedActions(actions, situation).map((p) => p.actionName));
+    const labelOverrides = customLayout && customLayout.labels ? customLayout.labels : null;
+    const pinnedNames = new Set(resolvePinnedActions(actions, situation, customLayout, seatRole).map((p) => p.actionName));
+    const customSit = getActiveCustomSituation(situation, seatRole, customLayout);
+    if (customSit && Array.isArray(customSit.sections)) {
+      const byName = new Map(actions.map((a) => [a.action_name, a]));
+      const out = [];
+      const placed = new Set(pinnedNames);
+      for (const sec of customSit.sections) {
+        if (!sec || !Array.isArray(sec.actions)) continue;
+        const buttons = [];
+        for (const name of sec.actions) {
+          if (!name || placed.has(name)) continue;
+          const raw = byName.get(name);
+          if (!raw) continue;
+          placed.add(name);
+          buttons.push(toSpec(raw, labelOverrides));
+        }
+        if (buttons.length) {
+          out.push({ title: String(sec.title || 'CONTROLS').toUpperCase(), buttons });
+        }
+      }
+      return out;
+    }
+
     const eligible = actions.filter((a) => !pinnedNames.has(a.action_name) && !isExcludedInSituation(a, situation));
     if (!eligible.length) return [];
 
@@ -569,7 +647,7 @@
       const matched = eligible.filter((a) => !placed.has(a.action_name) && predicate(a));
       if (matched.length) {
         matched.forEach((a) => placed.add(a.action_name));
-        sections.push({ title, buttons: matched.map(toSpec) });
+        sections.push({ title, buttons: matched.map((a) => toSpec(a, labelOverrides)) });
       }
     }
 
@@ -586,6 +664,8 @@
         break;
       case 'VEHICLE_SCM_COMBAT':
       case 'VEHICLE_TURRET':
+      case 'VEHICLE_COPILOT':
+      case 'VEHICLE_GUNNER':
         addSection('WEAPONS & COUNTERMEASURES', isVehicleCombatAction);
         addSection('POWER & MASTER MODES', (a) => isPowerAction(a) || isMasterModeAction(a));
         addSection('FLIGHT & SHIP SYSTEMS', (a) => isFlightAction(a) || isShipSystemAction(a) || isScanningAction(a));
@@ -641,11 +721,12 @@
     return sections;
   }
 
-  function buildSections(subPage, actions, situation) {
+  function buildSections(subPage, actions, situation, customLayout, seatRole) {
     const realActions = (actions || []).filter((a) => !String(a.action_name || '').startsWith('demo_'));
-    if (subPage === 'EMOTES') return buildEmoteSections(realActions);
-    if (subPage === 'ALL') return buildAllSections(realActions);
-    return buildMainSections(realActions, situation);
+    const labelOverrides = customLayout && customLayout.labels ? customLayout.labels : null;
+    if (subPage === 'EMOTES') return buildEmoteSections(realActions, labelOverrides);
+    if (subPage === 'ALL') return buildAllSections(realActions, labelOverrides);
+    return buildMainSections(realActions, situation, customLayout, seatRole);
   }
 
   const exported = {
@@ -654,6 +735,7 @@
     hasOnFootGunfire,
     resolveSeatRole,
     resolveSituational,
+    resolveEffectiveControlsKey,
     resolvePinnedActions,
     buildSections
   };

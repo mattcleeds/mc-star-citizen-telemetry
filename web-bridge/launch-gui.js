@@ -1,0 +1,131 @@
+'use strict';
+
+const fs = require('fs');
+const http = require('http');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+const { createBridgeServer } = require('./server');
+
+function parseArgs(argv) {
+  const opts = { port: Number(process.env.PORT) || 8080 };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if ((a === '--port' || a === '-p') && argv[i + 1]) opts.port = Number(argv[++i]);
+    else if (a === '--demo') opts.demo = true;
+    else if (a === '--no-auto-connect') opts.noAutoConnect = true;
+    else if (a === '--data-dir' && argv[i + 1]) opts.dataDir = argv[++i];
+    else if (a === '--no-window') opts.noWindow = true;
+  }
+  return opts;
+}
+
+function resolveDefaultDataDir(explicitDir) {
+  if (explicitDir) return path.resolve(explicitDir);
+  if (process.env.SC_MFD_DATA_DIR && process.env.SC_MFD_DATA_DIR.trim()) {
+    return path.resolve(process.env.SC_MFD_DATA_DIR.trim());
+  }
+  // When running from an installed folder (no parent .git repo), store user data in %APPDATA%\SC Telemetry MFD
+  const repoGit = path.resolve(__dirname, '..', '.git');
+  if (!fs.existsSync(repoGit) && process.env.APPDATA) {
+    return path.join(process.env.APPDATA, 'SC Telemetry MFD');
+  }
+  return __dirname;
+}
+
+function checkExistingBridge(port) {
+  return new Promise((resolve) => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/api/health', timeout: 1200 }, (res) => {
+      res.resume();
+      resolve(res.statusCode === 200);
+    });
+    req.on('error', () => resolve(false));
+    req.on('timeout', () => {
+      req.destroy();
+      resolve(false);
+    });
+  });
+}
+
+function findChromiumBrowser() {
+  const pf86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+  const pf = process.env.ProgramFiles || 'C:\\Program Files';
+  const local = process.env.LOCALAPPDATA || '';
+  const candidates = [
+    path.join(pf86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    path.join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    path.join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    path.join(pf86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    local ? path.join(local, 'Google', 'Chrome', 'Application', 'chrome.exe') : ''
+  ].filter(Boolean);
+
+  for (const exe of candidates) {
+    if (fs.existsSync(exe)) return exe;
+  }
+  return null;
+}
+
+function openFramelessWindow(url, dataDir) {
+  const browserExe = findChromiumBrowser();
+  if (browserExe) {
+    const profileDir = path.join(dataDir, 'gui-profile');
+    try { fs.mkdirSync(profileDir, { recursive: true }); } catch (_) {}
+    const child = spawn(browserExe, [
+      `--app=${url}`,
+      `--user-data-dir=${profileDir}`,
+      '--window-size=1320,840',
+      '--no-first-run',
+      '--disable-features=TranslateUI'
+    ], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: false
+    });
+    child.unref();
+    return;
+  }
+
+  // Fallback to system default browser
+  if (os.platform() === 'win32') {
+    const child = spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.unref();
+  }
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  const dataDir = resolveDefaultDataDir(opts.dataDir);
+  const guiUrl = `http://127.0.0.1:${opts.port}/bridge`;
+
+  const alreadyRunning = await checkExistingBridge(opts.port);
+  if (alreadyRunning) {
+    console.log(`SC Telemetry MFD Bridge already running on port ${opts.port} — opening Control Center window.`);
+    if (!opts.noWindow) openFramelessWindow(guiUrl, dataDir);
+    return;
+  }
+
+  const app = createBridgeServer({
+    webPort: opts.port,
+    dataDir,
+    demo: Boolean(opts.demo),
+    noAutoConnect: Boolean(opts.noAutoConnect),
+    onShutdown: () => process.exit(0)
+  });
+
+  const { port } = await app.start();
+  const actualGuiUrl = `http://127.0.0.1:${port}/bridge`;
+  console.log(`SC Telemetry MFD Bridge ${app.appVersion.display} running at ${actualGuiUrl}`);
+  if (!opts.noWindow) {
+    openFramelessWindow(actualGuiUrl, dataDir);
+  }
+
+  process.on('SIGINT', async () => {
+    await app.close();
+    process.exit(0);
+  });
+}
+
+main().catch((err) => {
+  console.error('Failed to start SC Telemetry MFD Bridge GUI:', err);
+  process.exit(1);
+});

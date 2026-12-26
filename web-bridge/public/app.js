@@ -53,6 +53,7 @@
     uiFpsCap: 15
   };
   let actionsState = { actions: [], loading: false, error: null };
+  let controlsLayout = { schemaVersion: 1, updatedAt: '', labels: {}, situations: {} };
   let latestSnapshot = {
     frame: null,
     cachedContract: null,
@@ -176,6 +177,7 @@
             $('modalVersion').textContent = bridgeVersion.display;
           }
           actionsState = msg.data.actions || { actions: [], loading: false, error: null };
+          if (msg.data.controlsLayout) controlsLayout = msg.data.controlsLayout;
           if (msg.data.snapshot) latestSnapshot = msg.data.snapshot;
           if (msg.data.config) bridgeConfig = { ...bridgeConfig, ...msg.data.config };
           renderConnectionStatus();
@@ -192,6 +194,10 @@
           break;
         case 'actions':
           actionsState = msg.data || { actions: [], loading: false, error: null };
+          updateControlsView(true);
+          break;
+        case 'controlsLayout':
+          controlsLayout = msg.data || { schemaVersion: 1, updatedAt: '', labels: {}, situations: {} };
           updateControlsView(true);
           break;
         case 'actionResult':
@@ -1466,11 +1472,11 @@
       setTone(combatBtn, onFootCombatActive ? 'red' : 'off');
     }
 
-    const actionsKey = `${actionsState.loading}|${actionsState.error || ''}|${(actionsState.actions || []).length}`;
-    const pinnedKey = `${situational.controlsSituation}|${actionsKey}`;
+    const actionsKey = `${actionsState.loading}|${actionsState.error || ''}|${(actionsState.actions || []).length}|${controlsLayout.updatedAt || ''}`;
+    const pinnedKey = `${situational.controlsSituation}|${situational.seatRole}|${actionsKey}`;
     if (forceRebuild || pinnedKey !== lastBuiltPinnedKey) {
       lastBuiltPinnedKey = pinnedKey;
-      const pinned = resolvePinnedActions(actionsState.actions || [], situational.controlsSituation);
+      const pinned = resolvePinnedActions(actionsState.actions || [], situational.controlsSituation, controlsLayout, situational.seatRole);
       const container = $('pinnedActionsContainer');
       container.innerHTML = '';
       for (const spec of pinned) {
@@ -1483,7 +1489,7 @@
       }
     }
 
-    const gridKey = `${controlsSubPage}|${situational.controlsSituation}|${actionsKey}`;
+    const gridKey = `${controlsSubPage}|${situational.controlsSituation}|${situational.seatRole}|${actionsKey}`;
     if (forceRebuild || gridKey !== lastBuiltControlsKey) {
       lastBuiltControlsKey = gridKey;
       const container = $('controlsGridContainer');
@@ -1501,7 +1507,7 @@
         return;
       }
 
-      const sections = buildSections(controlsSubPage, actionsState.actions || [], situational.controlsSituation);
+      const sections = buildSections(controlsSubPage, actionsState.actions || [], situational.controlsSituation, controlsLayout, situational.seatRole);
       if (sections.length === 0) {
         const div = document.createElement('div');
         div.className = 'ctrl-empty-msg';

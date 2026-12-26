@@ -237,6 +237,17 @@ if (-not $SkipInstall) {
 }
 
 $failed = @()
+
+# Locate latest saved controls-layout.json (installed %APPDATA% or local web-bridge) to sync automatically
+$layoutCandidates = @(
+    (Join-Path $env:APPDATA "SC Telemetry MFD\controls-layout.json"),
+    (Join-Path $RepoRoot "web-bridge\controls-layout.json")
+) | Where-Object { $_ -and (Test-Path $_) }
+$layoutFileToSync = $null
+if ($layoutCandidates.Count -gt 0) {
+    $layoutFileToSync = ($layoutCandidates | ForEach-Object { Get-Item $_ } | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1).FullName
+}
+
 foreach ($dev in $targetSerials) {
     Write-Host ""
     Write-Host "=== Configuring tablet: $dev ===" -ForegroundColor Cyan
@@ -274,6 +285,15 @@ foreach ($dev in $targetSerials) {
         Write-Warning "adb reverse failed on $dev (exit code $LASTEXITCODE)."
         $failed += $dev
         continue
+    }
+
+    if ($layoutFileToSync) {
+        Write-Host "Syncing custom controls layout to $dev ..." -ForegroundColor Green
+        & $adb -s $dev shell "mkdir -p /sdcard/Android/data/$PackageId/files" | Out-Null
+        & $adb -s $dev push $layoutFileToSync "/sdcard/Android/data/$PackageId/files/controls-layout.json" | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning "Could not push controls-layout.json to $dev (exit code $LASTEXITCODE)."
+        }
     }
 }
 
