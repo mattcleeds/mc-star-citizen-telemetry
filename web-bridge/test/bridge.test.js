@@ -558,3 +558,44 @@ test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls lay
     fs.rmSync(tmpDataDir, { recursive: true, force: true });
   }
 });
+
+test('POST /api/shutdown closes server promptly even while a WebSocket client stays open', async () => {
+  const tmpDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-mfd-shutdown-test-'));
+  let shutdownCalled = false;
+  const app = createBridgeServer({
+    webPort: 0,
+    noAutoConnect: true,
+    disableUsbWatch: true,
+    dataDir: tmpDataDir,
+    onShutdown: () => { shutdownCalled = true; }
+  });
+  const { port } = await app.start();
+  let ws;
+  try {
+    ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    await new Promise((resolve, reject) => {
+      ws.once('open', resolve);
+      ws.once('error', reject);
+    });
+
+    const t0 = Date.now();
+    const res = await fetch(`http://127.0.0.1:${port}/api/shutdown`, { method: 'POST' });
+    assert.equal(res.status, 200);
+
+    // Wait up to 1.5s for onShutdown to fire while ws is still open
+    await new Promise((resolve, reject) => {
+      const deadline = Date.now() + 1500;
+      const poll = () => {
+        if (shutdownCalled) return resolve();
+        if (Date.now() > deadline) return reject(new Error('onShutdown did not fire promptly with open WebSocket'));
+        setTimeout(poll, 25);
+      };
+      poll();
+    });
+    assert.ok(Date.now() - t0 < 1500);
+  } finally {
+    if (ws) { try { ws.terminate(); } catch (_) {} }
+    await app.close();
+    fs.rmSync(tmpDataDir, { recursive: true, force: true });
+  }
+});

@@ -74,34 +74,85 @@ Filename: "{app}\adb\adb.exe"; Parameters: "kill-server"; WorkingDir: "{app}\adb
 Type: filesandordirs; Name: "{app}"
 
 [Code]
+procedure TerminateProcessesInDir(const AppDir: String);
+var
+  Locator, WMIService, Processes, Proc: Variant;
+  Prefix, ExePath: String;
+  I, Count: Integer;
+begin
+  if AppDir = '' then Exit;
+  Prefix := Lowercase(AddBackslash(AppDir));
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    WMIService := Locator.ConnectServer('.', 'root\cimv2');
+    Processes := WMIService.ExecQuery(
+      'SELECT ProcessId, ExecutablePath FROM Win32_Process WHERE Name = ''node.exe'' OR Name = ''adb.exe'''
+    );
+    Count := Processes.Count;
+    for I := 0 to Count - 1 do
+    begin
+      Proc := Processes.ItemIndex(I);
+      if not VarIsNull(Proc.ExecutablePath) then
+      begin
+        ExePath := Lowercase(String(Proc.ExecutablePath));
+        if Pos(Prefix, ExePath) = 1 then
+        begin
+          try
+            Proc.Terminate(0);
+          except
+            { Process already exited }
+          end;
+        end;
+      end;
+    end;
+  except
+    { WMI unavailable; continue }
+  end;
+end;
+
 procedure StopRunningBridge(const AppDir: String);
 var
   Http: Variant;
   AdbExe: String;
   ResultCode: Integer;
 begin
-  { Ask a running Bridge on localhost:8080 to shut down cleanly via loopback API }
+  { 1. Ask a running Bridge on localhost:8080 to shut down gracefully via loopback API }
   try
     Http := CreateOleObject('WinHttp.WinHttpRequest.5.1');
-    Http.SetTimeouts(500, 500, 1000, 1000);
+    Http.SetTimeouts(400, 400, 800, 800);
     Http.Open('POST', 'http://127.0.0.1:8080/api/shutdown', False);
     Http.Send('');
-    Sleep(500);
+    Sleep(450);
   except
     { Bridge is not running; nothing to stop }
   end;
 
-  { Stop bundled ADB daemon if present so adb.exe / DLLs are unlocked for clean upgrade or uninstall }
+  { 2. Stop bundled ADB daemon cleanly so adb.exe / DLLs are unlocked }
   AdbExe := AddBackslash(AppDir) + 'adb\adb.exe';
   if FileExists(AdbExe) then
   begin
     Exec(AdbExe, 'kill-server', ExtractFileDir(AdbExe), SW_HIDE, ewWaitUntilTerminated, ResultCode);
     Sleep(250);
   end;
+
+  { 3. Fallback: terminate any remaining node.exe / adb.exe specifically inside AppDir }
+  TerminateProcessesInDir(AppDir);
+  Sleep(350);
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  { Stop the running Bridge BEFORE Inno Setup runs its Restart Manager file-in-use check }
+  if CurPageID = wpReady then
+  begin
+    StopRunningBridge(ExpandConstant('{app}'));
+  end;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
+  { Also handles /SILENT and /VERYSILENT installs where NextButtonClick is not called }
   StopRunningBridge(ExpandConstant('{app}'));
   Result := '';
 end;

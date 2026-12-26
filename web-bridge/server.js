@@ -907,6 +907,16 @@ function createBridgeServer(options = {}) {
   function close() {
     isClosing = true;
     return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(forceTimer);
+        resolve();
+      };
+      const forceTimer = setTimeout(done, 1500);
+      if (forceTimer.unref) forceTimer.unref();
+
       if (usbStartupTimer) {
         clearTimeout(usbStartupTimer);
         usbStartupTimer = null;
@@ -915,10 +925,19 @@ function createBridgeServer(options = {}) {
         clearInterval(usbPollTimer);
         usbPollTimer = null;
       }
-      if (flushTimer) clearTimeout(flushTimer);
+      if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
       bridge.disconnect();
+      for (const ws of wss.clients) {
+        try { ws.terminate(); } catch (_) {}
+      }
       wss.close(() => {
-        server.close(() => resolve());
+        server.close(() => done());
+        if (typeof server.closeAllConnections === 'function') {
+          server.closeAllConnections();
+        }
       });
     });
   }
