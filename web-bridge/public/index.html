@@ -275,15 +275,16 @@
             <div class="panel-header" style="font-size: 14px">EXPANDED PLAYER &amp; SUIT TELEMETRY</div>
             <div class="exp-grid">
               <div class="exp-card">
-                <span class="exp-card-label">CARDIO &amp; THERMAL</span>
+                <span class="exp-card-label">STATUS</span>
                 <span id="tvExpHeartRate" class="exp-card-big" style="color: var(--cyan)">--- BPM</span>
-                <span id="tvExpBodyTemp" class="exp-card-med" style="color: var(--green)">BODY: ---°C</span>
-                <span id="tvExpIntox" class="exp-card-sub">STATUS: SOBER</span>
+                <span id="tvExpBodyTemp" class="exp-card-med" style="color: var(--green)">TEMP: ---°C</span>
+                <span id="tvExpIntox" class="exp-card-sub">SOBER</span>
               </div>
               <div class="exp-card">
-                <span class="exp-card-label">SUIT &amp; EXTERNAL ENV</span>
-                <span id="tvExpExtTemp" class="exp-card-big">---°C</span>
-                <span id="tvExpGravPress" class="exp-card-sub">GRAV ---G • --- ATM</span>
+                <span class="exp-card-label">SUIT &amp; EXTERNAL</span>
+                <span id="tvExpExtTemp" class="exp-card-big exp-card-big-compact">---°C</span>
+                <span id="tvExpGravity" class="exp-card-sub">GRAV: ---G</span>
+                <span id="tvExpPressure" class="exp-card-sub">ATM: ---</span>
                 <span id="tvExpRadiation" class="exp-card-sub">RADIATION: ---</span>
               </div>
               <div class="exp-card">
@@ -638,9 +639,15 @@
 
         <!-- Col 2: Location, Jurisdiction & Events -->
         <div class="bottom-col bottom-col-2">
-          <span class="panel-header">LOCATION &amp; JURISDICTION</span>
-          <div id="tvBottomLocation" class="bottom-location">DEEP SPACE / UNKNOWN</div>
-          <div id="tvBottomJurisdiction" class="bottom-jurisdiction">LAW: UNMONITORED</div>
+          <div class="bottom-subsection">
+            <span class="panel-header">LOCATION</span>
+            <div id="tvBottomLocation" class="bottom-location">DEEP SPACE / UNKNOWN</div>
+          </div>
+          <div class="bottom-h-divider"></div>
+          <div class="bottom-subsection">
+            <span class="panel-header">JURISDICTION</span>
+            <div id="tvBottomJurisdiction" class="bottom-jurisdiction">UNMONITORED</div>
+          </div>
           <div id="tvBottomEvents" class="bottom-events"></div>
         </div>
 

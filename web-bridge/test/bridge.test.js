@@ -380,6 +380,16 @@ test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls lay
     assert.ok(html.includes('apple-mobile-web-app-capable'));
     assert.ok(html.includes('SC Telemetry MFD'));
     assert.ok(html.includes('id="modalVersion"'));
+    assert.ok(html.includes('>STATUS<'));
+    assert.ok(html.includes('>SUIT &amp; EXTERNAL<'));
+    assert.ok(html.includes('id="tvExpGravity"'));
+    assert.ok(html.includes('id="tvExpPressure"'));
+    assert.ok(html.includes('>LOCATION<'));
+    assert.ok(html.includes('>JURISDICTION<'));
+
+    const bridgeJsRes = await fetch(`http://127.0.0.1:${port}/bridge.js`);
+    assert.equal(bridgeJsRes.status, 200);
+    assert.equal(bridgeJsRes.headers.get('cache-control'), 'no-cache');
 
     assert.equal(bridgeHtmlRes.status, 200);
     const bridgeHtml = await bridgeHtmlRes.text();
