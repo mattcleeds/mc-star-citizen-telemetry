@@ -6,3 +6,5 @@
 -dontwarn org.codehaus.mojo.animal_sniffer.**
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn io.perfmark.**
+-dontwarn com.squareup.okhttp.**
+-dontwarn javax.naming.**

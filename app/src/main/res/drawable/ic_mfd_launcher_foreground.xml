@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Scaled into Android's 66dp-72dp Adaptive Icon safe zone -->
+    <group
+        android:translateX="16"
+        android:translateY="16"
+        android:scaleX="0.296875"
+        android:scaleY="0.296875">
+
+        <!-- Shield track ring -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M128,52 A76,76 0 1,1 127.99,52 Z"
+            android:strokeWidth="13"
+            android:strokeColor="#DC143042" />
+
+        <!-- Soft cyan arc glow -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M82.26,67.30 A76,76 0 0,1 173.74,67.30 M188.70,82.26 A76,76 0 0,1 188.70,173.74 M173.74,188.70 A76,76 0 0,1 82.26,188.70 M67.30,173.74 A76,76 0 0,1 67.30,82.26"
+            android:strokeWidth="21"
+            android:strokeColor="#4838E0FF"
+            android:strokeLineCap="round" />
+
+        <!-- 4 segmented glowing cyan shield arcs -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M82.26,67.30 A76,76 0 0,1 173.74,67.30 M188.70,82.26 A76,76 0 0,1 188.70,173.74 M173.74,188.70 A76,76 0 0,1 82.26,188.70 M67.30,173.74 A76,76 0 0,1 67.30,82.26"
+            android:strokeWidth="13"
+            android:strokeColor="#FF38E0FF"
+            android:strokeLineCap="round" />
+
+        <!-- 4 cardinal HUD reticle ticks -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M128,24 L128,44 M128,212 L128,232 M24,128 L44,128 M212,128 L232,128"
+            android:strokeWidth="6.5"
+            android:strokeColor="#F538E0FF"
+            android:strokeLineCap="round" />
+
+        <!-- Emerald spacecraft silhouette -->
+        <path
+            android:fillColor="#732CE68B"
+            android:pathData="M128,68 L144,110 L186,148 L172,164 L144,153 L138,178 L128,168 L118,178 L112,153 L84,164 L70,148 L112,110 Z"
+            android:strokeWidth="5.5"
+            android:strokeColor="#FF3EF59B"
+            android:strokeLineJoin="round" />
+
+        <!-- Cockpit canopy accent -->
+        <path
+            android:fillColor="#E6E6F6FF"
+            android:pathData="M128,92 L135,116 L128,124 L121,116 Z" />
+
+        <!-- Top-left amber MFD status LED pip -->
+        <path
+            android:fillColor="#DCF6B73C"
+            android:pathData="M56,50.5 A5.5,5.5 0 1,1 55.99,50.5 Z" />
+    </group>
+</vector>
