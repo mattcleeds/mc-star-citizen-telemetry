@@ -318,7 +318,7 @@
         card.className = 'usb-card';
         let pillClass = 'pill-green';
         let pillText = `v${dev.versionName || '?'}`;
-        let metaText = 'Up to date — ready for instant controls layout sync & adb reverse';
+        let metaText = 'Up to date';
 
         if (!dev.authorized) {
           pillClass = 'pill-amber';
@@ -338,7 +338,7 @@
 
         card.innerHTML = `
           <div class="usb-card-top">
-            <span class="usb-serial">${escapeHtml(dev.serial)}</span>
+            <span class="usb-serial">SERIAL: ${escapeHtml(dev.serial)}</span>
             <span class="pill ${pillClass}">${escapeHtml(pillText)}</span>
           </div>
           <div class="usb-meta">${escapeHtml(metaText)}</div>
