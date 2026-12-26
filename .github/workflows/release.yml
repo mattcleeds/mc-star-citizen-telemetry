@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -92,6 +92,8 @@ jobs:
     needs: detect-changes
     if: needs.detect-changes.outputs.should_release == 'true'
     runs-on: windows-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository (full history for auto-versioning)

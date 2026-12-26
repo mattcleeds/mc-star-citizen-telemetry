@@ -71,5 +71,6 @@ A companion **Multi-Function Display (MFD)** and **Touch Controls Deck** for **S
 
 ## License & Attribution
 
+- This project is released under the [MIT License](LICENSE).
 - Star Citizen Telemetry API schema (`sc.game.telemetry.v1`) is sourced from Cloud Imperium Games' [`cig-oss/starcitizen-sdk`](https://github.com/cig-oss/starcitizen-sdk) — see [THIRD_PARTY_SC_SDK_LICENSE.txt](THIRD_PARTY_SC_SDK_LICENSE.txt) and [THIRD_PARTY_SC_SDK_NOTICE.txt](THIRD_PARTY_SC_SDK_NOTICE.txt).
 - Offline ship silhouettes are sourced from [`Smiffleblurf/sc-fleet-atlas`](https://github.com/Smiffleblurf/sc-fleet-atlas) for non-commercial fan use under Cloud Imperium Games' Fan Site Guidelines.
