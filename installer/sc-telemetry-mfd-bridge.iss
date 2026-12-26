@@ -5,6 +5,9 @@
 #ifndef AppVersion
   #define AppVersion "1.0.0"
 #endif
+#if AppVersion == ""
+  #define AppVersion "1.0.0"
+#endif
 
 #define AppName "SC Telemetry MFD Bridge"
 #define AppPublisher "SC Telemetry MFD"

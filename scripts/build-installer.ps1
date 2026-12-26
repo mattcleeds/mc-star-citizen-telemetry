@@ -27,10 +27,20 @@ if (-not $nodeExe -or -not (Test-Path $nodeExe)) {
     exit 1
 }
 
-# 2. Resolve unified version (matching version.json + git commit count)
-$verJson = & $nodeExe -e "console.log(JSON.stringify(require('./web-bridge/lib/version').resolveAppVersion()))"
+# 2. Resolve unified version (matching version.json + git commit count) — independent of current working directory
+$versionModulePath = (Join-Path $BridgeDir "lib\version.js") -replace '\\', '/'
+$repoRootJs = $RepoRoot -replace '\\', '/'
+$verJson = & $nodeExe -e "console.log(JSON.stringify(require('$versionModulePath').resolveAppVersion('$repoRootJs')))"
+if ($LASTEXITCODE -ne 0 -or -not $verJson) {
+    Write-Error "Failed to resolve application version from $versionModulePath"
+    exit 1
+}
 $verInfo = $verJson | ConvertFrom-Json
-$appVersion = $verInfo.version
+$appVersion = [string]$verInfo.version
+if ($appVersion -notmatch '^\d+\.\d+\.\d+$') {
+    Write-Error "Resolved version '$appVersion' is invalid (expected X.Y.Z)."
+    exit 1
+}
 Write-Host "Packaging SC Telemetry MFD Bridge v$appVersion ..." -ForegroundColor Cyan
 
 # 3. Clean & create staging directory
