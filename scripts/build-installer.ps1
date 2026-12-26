@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Stages a self-contained SC Telemetry MFD Bridge bundle (with official OpenJS-signed node.exe,
     bundled proto/assets, production node_modules, and optional ADB platform-tools) and compiles
@@ -93,10 +93,13 @@ if ($IncludeAdb) {
 Write-Host "Staged standalone bundle at: $StageDir" -ForegroundColor Green
 if ($StageOnly) { exit 0 }
 
-# 5. Locate Inno Setup Compiler (ISCC.exe)
+# 5. Locate Inno Setup Compiler (ISCC.exe — supports Inno Setup 7 and 6)
 $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
 if (-not $iscc) {
     $candidates = @(
+        (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 7\ISCC.exe"),
+        (Join-Path $env:ProgramFiles "Inno Setup 7\ISCC.exe"),
+        (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 7\ISCC.exe"),
         (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"),
         (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe"),
         (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe")
@@ -110,7 +113,7 @@ if (-not $iscc) {
 }
 
 if (-not $iscc) {
-    Write-Warning "Inno Setup 6 (ISCC.exe) not found. Install it from https://jrsoftware.org/isdl.php and re-run .\scripts\build-installer.ps1"
+    Write-Warning "Inno Setup (ISCC.exe) not found. Install Inno Setup 7 (or 6) from https://jrsoftware.org/isdl.php and re-run .\scripts\build-installer.ps1"
     Write-Host "The standalone staged app is ready to test right now at: $StageDir\node.exe $StageDir\launch-gui.js" -ForegroundColor Cyan
     exit 0
 }

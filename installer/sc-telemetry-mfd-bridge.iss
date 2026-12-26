@@ -1,4 +1,4 @@
-; Inno Setup 6 script for SC Telemetry MFD Web Bridge (Per-User, No UAC Required)
+; Inno Setup 6/7 script for SC Telemetry MFD Web Bridge (Per-User, No UAC Required)
 ; Bundles official OpenJS-signed node.exe + Bridge Control Center GUI + Controls Editor
 ; Build via: .\scripts\build-installer.ps1
 
