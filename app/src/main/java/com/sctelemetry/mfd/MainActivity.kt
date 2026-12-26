@@ -355,7 +355,12 @@ class MainActivity : AppCompatActivity() {
             }
             is ConnectionStatus.Connected -> {
                 binding.tvStatusDot.setTextColor(colorGreen)
-                binding.tvConnectionStatus.text = "LIVE TELEMETRY • ${status.endpoint}"
+                val isUsbLocal = status.endpoint.startsWith("127.0.0.1:") || status.endpoint.startsWith("localhost:")
+                binding.tvConnectionStatus.text = if (isUsbLocal) {
+                    "LIVE STAR CITIZEN TELEMETRY • USB CONNECTION"
+                } else {
+                    "LIVE STAR CITIZEN TELEMETRY • LAN WIFI CONNECTION"
+                }
                 binding.btnDemo.text = getString(R.string.btn_demo)
                 binding.btnConnect.text = "LINK"
             }

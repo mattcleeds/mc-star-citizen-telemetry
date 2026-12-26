@@ -15,25 +15,38 @@ fun runGitCommand(vararg args: String): String? = try {
     null
 }
 
-fun readBaseVersion(): Triple<Int, Int, Int> {
+data class BaseVersionConfig(val major: Int, val minor: Int, val patch: Int, val patchOffset: Int)
+
+fun readBaseVersion(): BaseVersionConfig {
     val file = rootProject.file("version.json")
-    if (!file.exists()) return Triple(1, 0, 0)
+    if (!file.exists()) return BaseVersionConfig(1, 0, 0, 0)
     val text = file.readText()
     fun intField(name: String, fallback: Int): Int =
-        Regex("\"$name\"\\s*:\\s*(\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: fallback
-    return Triple(intField("major", 1), intField("minor", 0), intField("patch", 0))
+        Regex("\"$name\"\\s*:\\s*(-?\\d+)").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: fallback
+    return BaseVersionConfig(
+        major = intField("major", 1),
+        minor = intField("minor", 0),
+        patch = intField("patch", 0),
+        patchOffset = intField("patchOffset", 0)
+    )
 }
 
-val (verMajor, verMinor, verFallbackPatch) = readBaseVersion()
+val baseVer = readBaseVersion()
 val gitIsShallow = runGitCommand("rev-parse", "--is-shallow-repository")
+// Use --first-parent so each merged PR to main increments patch by exactly +1
 val gitCommitCount = if (gitIsShallow == "false") {
-    runGitCommand("rev-list", "--count", "HEAD")?.toIntOrNull()
+    runGitCommand("rev-list", "--first-parent", "--count", "HEAD")?.toIntOrNull()
 } else {
     null
 }
-val resolvedPatch = gitCommitCount?.takeIf { it > 0 } ?: verFallbackPatch
+val resolvedPatch = if (gitCommitCount != null && gitCommitCount > 0) {
+    (gitCommitCount + baseVer.patchOffset).coerceAtLeast(0)
+} else {
+    baseVer.patch
+}
 val resolvedGitCommit = runGitCommand("rev-parse", "--short", "HEAD").orEmpty()
-val resolvedVersionName = "$verMajor.$verMinor.$resolvedPatch"
+val resolvedVersionName = "${baseVer.major}.${baseVer.minor}.$resolvedPatch"
+val resolvedVersionCode = (baseVer.major * 10000 + baseVer.minor * 100 + resolvedPatch).coerceAtLeast(1)
 val resolvedVersionDisplay = "v$resolvedVersionName"
 
 android {
@@ -45,7 +58,7 @@ android {
         // Android 8.1.0 Oreo (API 27) for Samsung Galaxy Tab A 2016
         minSdk = 27
         targetSdk = 34
-        versionCode = resolvedPatch.coerceAtLeast(1)
+        versionCode = resolvedVersionCode
         versionName = resolvedVersionName
 
         buildConfigField("String", "GIT_COMMIT", "\"$resolvedGitCommit\"")

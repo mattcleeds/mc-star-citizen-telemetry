@@ -29,6 +29,7 @@ function Get-ExpectedAppVersion {
     $major = 1
     $minor = 0
     $patch = 1
+    $patchOffset = 0
     $verFile = Join-Path $RootDir "version.json"
     if (Test-Path $verFile) {
         try {
@@ -36,6 +37,7 @@ function Get-ExpectedAppVersion {
             if ($null -ne $parsed.major) { $major = [int]$parsed.major }
             if ($null -ne $parsed.minor) { $minor = [int]$parsed.minor }
             if ($null -ne $parsed.patch) { $patch = [int]$parsed.patch }
+            if ($null -ne $parsed.patchOffset) { $patchOffset = [int]$parsed.patchOffset }
         } catch {}
     }
 
@@ -44,17 +46,17 @@ function Get-ExpectedAppVersion {
         try {
             $isShallow = (& $git -C $RootDir rev-parse --is-shallow-repository 2>$null | Out-String).Trim()
             if ($LASTEXITCODE -eq 0 -and $isShallow -eq "false") {
-                $countStr = (& $git -C $RootDir rev-list --count HEAD 2>$null | Out-String).Trim()
+                $countStr = (& $git -C $RootDir rev-list --first-parent --count HEAD 2>$null | Out-String).Trim()
                 $countVal = 0
                 if ($LASTEXITCODE -eq 0 -and [int]::TryParse($countStr, [ref]$countVal) -and $countVal -gt 0) {
-                    $patch = $countVal
+                    $patch = [Math]::Max(0, $countVal + $patchOffset)
                 }
             }
         } catch {}
     }
 
     return @{
-        VersionCode = [Math]::Max(1, $patch)
+        VersionCode = [Math]::Max(1, ($major * 10000 + $minor * 100 + $patch))
         VersionName = "$major.$minor.$patch"
     }
 }
