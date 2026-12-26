@@ -39,6 +39,7 @@ A companion **Multi-Function Display (MFD)** and **Touch Controls Deck** for **S
 
 ### Option A — iPad, Android Tablet, or Browser over Wi-Fi (Recommended — No App Install Needed)
 
+> **Note:** A minimum screen size of 8" is recommended.
 1. Download **`SC-Telemetry-MFD-Bridge-Setup-vX.Y.Z.exe`** from the [**Releases**](https://github.com/mattcleeds/mc-star-citizen-telemetry/releases/latest) page and run it (choose **Keep** / **Download Anyway** in your browser download screen then in Windows you may have to choose **Keep Anyway** - this is because the application is not signed).
    - Installs for your Windows user account (no administrator prompt needed).
    - If Windows SmartScreen warns about an unrecognized app, click **More info → Run anyway**.
@@ -50,6 +51,7 @@ A companion **Multi-Function Display (MFD)** and **Touch Controls Deck** for **S
 
 ### Option B — Native Android App (Android 8.1+)
 
+> **Note:** A minimum screen size of 8" is recommended.
 1. **Over USB via PC Bridge (keeps tablet charged & auto-updates automatically)**:
    - Enable **USB Debugging** on the tablet, plug it into your gaming PC, and tap **Allow** on the tablet prompt.
    - Launch **SC Telemetry MFD Bridge** on your PC — it automatically installs or updates the **SC Telemetry MFD** app on every connected USB tablet (no manual APK download required) and relaunches it.

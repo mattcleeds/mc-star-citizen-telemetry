@@ -580,7 +580,7 @@ class MainActivity : AppCompatActivity() {
             if (vitals.intoxicationLevel > 0) {
                 mfd.tvStripIntox.visibility = View.VISIBLE
                 mfd.tvStripIntox.text = when (vitals.intoxicationLevel) {
-                    1 -> "MILD BDL"
+                    1 -> "MILD INTOX"
                     2 -> "INTOX"
                     else -> "OVERDOSE"
                 }
@@ -692,7 +692,7 @@ class MainActivity : AppCompatActivity() {
 
                 mfd.pillTlIntox.text = when (vitals.intoxicationLevel) {
                     0 -> "SOBER"
-                    1 -> "MILD BDL"
+                    1 -> "MILD INTOX"
                     2 -> "INTOX"
                     else -> "OVERDOSE"
                 }
@@ -1134,17 +1134,18 @@ class MainActivity : AppCompatActivity() {
             mfd.tvExpHeartRate.setTextColor(if (vitals.heartRate > 125f) colorAmber else colorCyan)
 
             val temp = vitals.bodyTemperature.current
-            mfd.tvExpBodyTemp.text = String.format(Locale.US, "BODY: %.1f°C", temp)
+            mfd.tvExpBodyTemp.text = String.format(Locale.US, "TEMP: %.1f°C", temp)
             mfd.tvExpBodyTemp.setTextColor(if (temp < 35f || temp > 39f) colorAmber else colorGreen)
 
             mfd.tvExpIntox.text = when (vitals.intoxicationLevel) {
-                0 -> "STATUS: SOBER"
-                1 -> "STATUS: MILD BDL"
-                2 -> "STATUS: INTOXICATED"
-                else -> "STATUS: OVERDOSE"
+                0 -> "SOBER"
+                1 -> "MILD INTOX"
+                2 -> "INTOXICATED"
+                else -> "OVERDOSE"
             }
             mfd.tvExpIntox.setTextColor(if (vitals.intoxicationLevel >= 2) colorRed else if (vitals.intoxicationLevel == 1) colorAmber else colorTextSecondary)
-            mfd.tvExpGravPress.text = String.format(Locale.US, "GRAV %.2fG • %.2f ATM", vitals.gravity, vitals.pressure)
+            mfd.tvExpGravity.text = String.format(Locale.US, "GRAV: %.2fG", vitals.gravity)
+            mfd.tvExpPressure.text = String.format(Locale.US, "ATM: %.2f", vitals.pressure)
         }
 
         if (env != null) {
@@ -1830,7 +1831,7 @@ class MainActivity : AppCompatActivity() {
             mfd.tvBottomJurisdiction.text = "$jur  •  $arm"
         } else {
             mfd.tvBottomLocation.text = "DEEP SPACE / UNKNOWN"
-            mfd.tvBottomJurisdiction.text = "LAW: UNMONITORED"
+            mfd.tvBottomJurisdiction.text = "UNMONITORED"
         }
 
         if (snapshot.recentEvents != lastRenderedEvents) {

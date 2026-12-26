@@ -398,7 +398,7 @@
       const intoxEl = $('tvStripIntox');
       if (intox > 0) {
         intoxEl.classList.remove('hidden');
-        intoxEl.textContent = intox === 1 ? 'MILD BDL' : (intox === 2 ? 'INTOX' : 'OVERDOSE');
+        intoxEl.textContent = intox === 1 ? 'MILD INTOX' : (intox === 2 ? 'INTOX' : 'OVERDOSE');
         setTone(intoxEl, intox >= 2 ? 'red' : 'amber');
       } else {
         intoxEl.classList.add('hidden');
@@ -492,7 +492,7 @@
         setTone($('pillTlBodyTemp'), (temp < 35 || temp > 39) ? 'amber' : 'green');
 
         const intox = vitals.intoxication_level || 0;
-        $('pillTlIntox').textContent = intox === 0 ? 'SOBER' : (intox === 1 ? 'MILD BDL' : (intox === 2 ? 'INTOX' : 'OVERDOSE'));
+        $('pillTlIntox').textContent = intox === 0 ? 'SOBER' : (intox === 1 ? 'MILD INTOX' : (intox === 2 ? 'INTOX' : 'OVERDOSE'));
         setTone($('pillTlIntox'), intox >= 2 ? 'red' : (intox === 1 ? 'amber' : 'off'));
 
         const press = vitals.pressure || 0;
@@ -833,13 +833,14 @@
       $('tvExpHeartRate').style.color = hr > 125 ? 'var(--amber)' : 'var(--cyan)';
 
       const temp = (vitals.body_temperature && vitals.body_temperature.current) || 0;
-      $('tvExpBodyTemp').textContent = `BODY: ${temp.toFixed(1)}°C`;
+      $('tvExpBodyTemp').textContent = `TEMP: ${temp.toFixed(1)}°C`;
       $('tvExpBodyTemp').style.color = (temp < 35 || temp > 39) ? 'var(--amber)' : 'var(--green)';
 
       const intox = vitals.intoxication_level || 0;
-      $('tvExpIntox').textContent = intox === 0 ? 'STATUS: SOBER' : (intox === 1 ? 'STATUS: MILD BDL' : (intox === 2 ? 'STATUS: INTOXICATED' : 'STATUS: OVERDOSE'));
+      $('tvExpIntox').textContent = intox === 0 ? 'SOBER' : (intox === 1 ? 'MILD INTOX' : (intox === 2 ? 'INTOXICATED' : 'OVERDOSE'));
       $('tvExpIntox').style.color = intox >= 2 ? 'var(--red)' : (intox === 1 ? 'var(--amber)' : 'var(--text-secondary)');
-      $('tvExpGravPress').textContent = `GRAV ${(vitals.gravity || 0).toFixed(2)}G • ${(vitals.pressure || 0).toFixed(2)} ATM`;
+      $('tvExpGravity').textContent = `GRAV: ${(vitals.gravity || 0).toFixed(2)}G`;
+      $('tvExpPressure').textContent = `ATM: ${(vitals.pressure || 0).toFixed(2)}`;
     }
 
     if (env) {
@@ -1357,7 +1358,7 @@
       $('tvBottomJurisdiction').textContent = `${jur}  •  ${arm}`;
     } else {
       $('tvBottomLocation').textContent = 'DEEP SPACE / UNKNOWN';
-      $('tvBottomJurisdiction').textContent = 'LAW: UNMONITORED';
+      $('tvBottomJurisdiction').textContent = 'UNMONITORED';
     }
 
     const recentEvents = snapshot.recentEvents || [];

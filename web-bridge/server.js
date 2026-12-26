@@ -271,12 +271,28 @@ function createBridgeServer(options = {}) {
   // USB Android tablet auto-update coordinator
   let usbUpdateInFlight = false;
   let lastUsbUpdateState = { state: 'idle', message: '', updatedAt: '', results: [] };
+  let lastUsbDevicesSignature = '';
   const failedTabletUpdates = new Map(); // serial -> targetVersionKey
   const seenAuthorizedSerials = new Set();
   let usbStartupTimer = null;
   let usbPollTimer = null;
   let usbStateClearTimer = null;
   let isClosing = false;
+
+  function computeUsbDevicesSignature(devices) {
+    return (devices || [])
+      .map((d) => `${d.serial}:${d.state}:${d.installed ? 1 : 0}:${d.versionName || ''}:${d.updateNeeded ? 1 : 0}`)
+      .sort()
+      .join('|');
+  }
+
+  function notifyIfUsbDevicesChanged(devices) {
+    const sig = computeUsbDevicesSignature(devices);
+    if (sig !== lastUsbDevicesSignature) {
+      lastUsbDevicesSignature = sig;
+      broadcast({ type: 'usbDevicesChanged' });
+    }
+  }
 
   function getActualPort() {
     return server.address() ? server.address().port : webPort;
@@ -353,6 +369,7 @@ function createBridgeServer(options = {}) {
       const authSerials = new Set((result.devices || []).filter((d) => d.authorized).map((d) => d.serial));
       seenAuthorizedSerials.clear();
       for (const s of authSerials) seenAuthorizedSerials.add(s);
+      notifyIfUsbDevicesChanged(result.devices || []);
 
       for (const r of result.results || []) {
         if (!r.ok) {
@@ -437,6 +454,7 @@ function createBridgeServer(options = {}) {
     if (isClosing || usbUpdateInFlight) return;
     const info = await listUsbDevices(BRIDGE_DIR, REPO_ROOT);
     if (!info.adbAvailable || info.error) return;
+    notifyIfUsbDevicesChanged(info.devices || []);
 
     const authorized = (info.devices || []).filter((d) => d.authorized);
     const currentSet = new Set(authorized.map((d) => d.serial));
@@ -737,10 +755,11 @@ function createBridgeServer(options = {}) {
     }
 
     const ext = path.extname(fullPath).toLowerCase();
+    const noCacheExts = ext === '.html' || ext === '.js' || ext === '.css';
     res.writeHead(200, {
       ...SECURITY_HEADERS,
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300'
+      'Cache-Control': noCacheExts ? 'no-cache' : 'public, max-age=300'
     });
     fs.createReadStream(fullPath).pipe(res);
   });

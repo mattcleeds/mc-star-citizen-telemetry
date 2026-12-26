@@ -204,10 +204,10 @@
   }
 
   // ===================== API CALLS =====================
-  async function loadBridgeInfo() {
+  async function loadBridgeInfo(retryAttempt = 0) {
     try {
-      const res = await fetch('/api/bridge-info');
-      if (!res.ok) return;
+      const res = await fetch('/api/bridge-info', { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       bridgeInfo = await res.json();
       if (bridgeInfo.version && bridgeInfo.version.display) {
         $('versionBadge').textContent = bridgeInfo.version.display;
@@ -238,7 +238,11 @@
       $('statClients').textContent = String(bridgeInfo.clients || 0);
       renderLanEndpoints();
       renderEditorAll();
-    } catch (_) {}
+    } catch (_) {
+      if (retryAttempt < 4) {
+        setTimeout(() => loadBridgeInfo(retryAttempt + 1), 1000);
+      }
+    }
   }
 
   function renderUsbUpdateState(state, showToastFeedback = true) {
@@ -1065,7 +1069,10 @@
       try { msg = JSON.parse(ev.data); } catch (_) { return; }
       switch (msg.type) {
         case 'init':
-          if (msg.data.version && msg.data.version.display) $('versionBadge').textContent = msg.data.version.display;
+          if (msg.data.version && msg.data.version.display) {
+            $('versionBadge').textContent = msg.data.version.display;
+            $('helpModalSubtitle').textContent = `Installed version ${msg.data.version.display}`;
+          }
           if (msg.data.status) bridgeStatus = msg.data.status;
           if (msg.data.actions) liveActionsState = msg.data.actions;
           if (msg.data.cachedLiveActions) cachedLiveActions = msg.data.cachedLiveActions;
@@ -1076,6 +1083,8 @@
           renderConnectionStatus();
           renderSnapshotSummary();
           renderEditorAll();
+          if (!bridgeInfo) loadBridgeInfo(0);
+          refreshUsbDevices();
           break;
         case 'status':
           bridgeStatus = msg.data || { type: 'DISCONNECTED' };
@@ -1099,6 +1108,9 @@
           break;
         case 'usbUpdateStatus':
           renderUsbUpdateState(msg.data, true);
+          break;
+        case 'usbDevicesChanged':
+          refreshUsbDevices();
           break;
         case 'shutdown':
           isShuttingDown = true;
