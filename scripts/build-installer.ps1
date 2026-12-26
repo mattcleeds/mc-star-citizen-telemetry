@@ -10,6 +10,7 @@
 #>
 param(
     [switch]$StageOnly,
+    [switch]$RequireInno,
     [switch]$IncludeAdb = $true
 )
 
@@ -85,16 +86,27 @@ try {
 
 # Optionally bundle adb.exe + DLLs if present so USB SYNC works out of the box
 if ($IncludeAdb) {
-    $sdkTools = Join-Path $env:LOCALAPPDATA "Android\Sdk\platform-tools"
+    $sdkCandidates = @(
+        $(if ($env:ANDROID_HOME) { Join-Path $env:ANDROID_HOME "platform-tools" }),
+        $(if ($env:ANDROID_SDK_ROOT) { Join-Path $env:ANDROID_SDK_ROOT "platform-tools" }),
+        $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA "Android\Sdk\platform-tools" })
+    ) | Where-Object { $_ -and (Test-Path (Join-Path $_ "adb.exe")) }
+
+    $sdkTools = $sdkCandidates | Select-Object -First 1
+    if (-not $sdkTools) {
+        $adbCmd = Get-Command adb.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+        if ($adbCmd) { $sdkTools = Split-Path -Parent $adbCmd }
+    }
+
     $adbFiles = @("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll")
-    if (Test-Path (Join-Path $sdkTools "adb.exe")) {
+    if ($sdkTools -and (Test-Path (Join-Path $sdkTools "adb.exe"))) {
         $adbDest = Join-Path $StageDir "adb"
         New-Item -ItemType Directory -Path $adbDest -Force | Out-Null
         foreach ($f in $adbFiles) {
             $src = Join-Path $sdkTools $f
             if (Test-Path $src) { Copy-Item -Path $src -Destination $adbDest -Force }
         }
-        Write-Host "Bundled ADB platform-tools for built-in USB tablet SYNC." -ForegroundColor Green
+        Write-Host "Bundled ADB platform-tools from $sdkTools for built-in USB tablet SYNC." -ForegroundColor Green
     } else {
         Write-Host "Android SDK platform-tools not found; installer will auto-detect adb at runtime." -ForegroundColor Yellow
     }
@@ -123,6 +135,10 @@ if (-not $iscc) {
 }
 
 if (-not $iscc) {
+    if ($RequireInno) {
+        Write-Error "Inno Setup (ISCC.exe) is required but was not found."
+        exit 1
+    }
     Write-Warning "Inno Setup (ISCC.exe) not found. Install Inno Setup 7 (or 6) from https://jrsoftware.org/isdl.php and re-run .\scripts\build-installer.ps1"
     Write-Host "The standalone staged app is ready to test right now at: $StageDir\node.exe $StageDir\launch-gui.js" -ForegroundColor Cyan
     exit 0

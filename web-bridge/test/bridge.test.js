@@ -9,6 +9,7 @@ const WebSocket = require('ws');
 const { DemoTelemetrySimulator } = require('../lib/demo-simulator');
 const { createBridgeServer } = require('../server');
 const { resolveAppVersion } = require('../lib/version');
+const { compareSemver, createUpdateChecker } = require('../lib/update-checker');
 const { generateQrSvg, encodeQrMatrix } = require('../lib/qr-svg');
 const { SITUATIONS, generateControlsChecklistMarkdown } = require('../export-controls');
 const logic = require('../public/controls-catalog');
@@ -246,16 +247,85 @@ test('QR SVG generator produces valid crisp SVG for LAN URLs', () => {
   assert.ok(svg.includes('<path d="M'));
 });
 
+test('GitHub Releases update checker compares semver, detects installer asset, and caches results', async () => {
+  assert.ok(compareSemver('1.0.15', '1.0.9') > 0);
+  assert.ok(compareSemver('1.1.0', '1.0.99') > 0);
+  assert.equal(compareSemver('v1.0.14', '1.0.14'), 0);
+  assert.ok(compareSemver('1.0.13', '1.0.14') < 0);
+
+  let fetchCount = 0;
+  const checker = createUpdateChecker({
+    currentVersion: '1.0.14',
+    fetcher: async () => {
+      fetchCount++;
+      return {
+        notFound: false,
+        release: {
+          tag_name: 'v1.0.16',
+          name: 'Release v1.0.16',
+          html_url: 'https://github.com/mattcleeds/mc-star-citizen-telemetry/releases/tag/v1.0.16',
+          body: 'New features and fixes',
+          published_at: '2026-12-26T16:00:00Z',
+          assets: [
+            {
+              name: 'SC-Telemetry-MFD-Bridge-Setup-v1.0.16.exe',
+              browser_download_url: 'https://github.com/mattcleeds/mc-star-citizen-telemetry/releases/download/v1.0.16/SC-Telemetry-MFD-Bridge-Setup-v1.0.16.exe'
+            }
+          ]
+        }
+      };
+    }
+  });
+
+  const first = await checker.check(false);
+  assert.equal(first.status, 'update_available');
+  assert.equal(first.updateAvailable, true);
+  assert.equal(first.latestVersion, '1.0.16');
+  assert.equal(first.installerName, 'SC-Telemetry-MFD-Bridge-Setup-v1.0.16.exe');
+  assert.equal(fetchCount, 1);
+
+  // Cached call should not hit fetcher again
+  const cached = await checker.check(false);
+  assert.equal(cached.latestVersion, '1.0.16');
+  assert.equal(fetchCount, 1);
+
+  // Forced call should refresh
+  await checker.check(true);
+  assert.equal(fetchCount, 2);
+
+  // 404 (no releases yet) handled gracefully
+  const emptyChecker = createUpdateChecker({
+    currentVersion: '1.0.14',
+    fetcher: async () => ({ notFound: true, release: null })
+  });
+  const noRel = await emptyChecker.check(true);
+  assert.equal(noRel.status, 'no_releases');
+  assert.equal(noRel.updateAvailable, false);
+});
+
 test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls layout live sync, and demo streaming', async () => {
   const tmpDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-mfd-bridge-test-'));
-  const app = createBridgeServer({ webPort: 0, noAutoConnect: true, dataDir: tmpDataDir });
+  const app = createBridgeServer({
+    webPort: 0,
+    noAutoConnect: true,
+    dataDir: tmpDataDir,
+    updateFetcher: async () => ({
+      notFound: false,
+      release: {
+        tag_name: 'v9.9.9',
+        html_url: 'https://github.com/mattcleeds/mc-star-citizen-telemetry/releases/tag/v9.9.9',
+        assets: [{ name: 'SC-Telemetry-MFD-Bridge-Setup-v9.9.9.exe', browser_download_url: 'https://example.invalid/setup.exe' }]
+      }
+    })
+  });
   const { port } = await app.start();
   try {
-    // 1. HTML + Bridge Control Center GUI + PWA manifest + shared Android silhouette assets + bridge-info
-    const [htmlRes, bridgeHtmlRes, infoRes, manifestRes, idxRes, healthRes] = await Promise.all([
+    // 1. HTML + Bridge Control Center GUI + PWA manifest + shared Android silhouette assets + bridge-info + update-check
+    const [htmlRes, bridgeHtmlRes, infoRes, updateRes, manifestRes, idxRes, healthRes] = await Promise.all([
       fetch(`http://127.0.0.1:${port}/`),
       fetch(`http://127.0.0.1:${port}/bridge`),
       fetch(`http://127.0.0.1:${port}/api/bridge-info`),
+      fetch(`http://127.0.0.1:${port}/api/update-check`),
       fetch(`http://127.0.0.1:${port}/manifest.webmanifest`),
       fetch(`http://127.0.0.1:${port}/assets/ship_silhouette_index.json`),
       fetch(`http://127.0.0.1:${port}/api/health`)
@@ -272,6 +342,16 @@ test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls lay
     assert.ok(bridgeHtml.includes('BRIDGE CONTROL CENTER'));
     assert.ok(bridgeHtml.includes('CONTROLS EDITOR'));
     assert.ok(bridgeHtml.includes('SYNC USB'));
+    assert.ok(bridgeHtml.includes('id="btnHelpGuide"'));
+    assert.ok(bridgeHtml.includes('id="helpModal"'));
+    assert.ok(bridgeHtml.includes('id="updateBanner"'));
+
+    assert.equal(updateRes.status, 200);
+    const updateInfo = await updateRes.json();
+    assert.equal(updateInfo.status, 'update_available');
+    assert.equal(updateInfo.updateAvailable, true);
+    assert.equal(updateInfo.latestVersion, '9.9.9');
+    assert.equal(updateInfo.installerName, 'SC-Telemetry-MFD-Bridge-Setup-v9.9.9.exe');
 
     assert.equal(infoRes.status, 200);
     const info = await infoRes.json();

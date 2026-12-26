@@ -9,6 +9,7 @@ const { TelemetryBridge } = require('./lib/grpc-bridge');
 const { resolveAppVersion } = require('./lib/version');
 const { listUsbDevices, syncControlsToUsb } = require('./lib/usb-sync');
 const { generateQrSvg } = require('./lib/qr-svg');
+const { createUpdateChecker } = require('./lib/update-checker');
 
 const BRIDGE_DIR = __dirname;
 const REPO_ROOT = path.resolve(BRIDGE_DIR, '..');
@@ -245,6 +246,10 @@ function createBridgeServer(options = {}) {
 
   const bridge = new TelemetryBridge(PROTO_ROOT);
   const appVersion = resolveAppVersion(fs.existsSync(path.join(BRIDGE_DIR, 'version.json')) ? BRIDGE_DIR : REPO_ROOT);
+  const updateChecker = createUpdateChecker({
+    currentVersion: appVersion.version,
+    fetcher: options.updateFetcher
+  });
 
   function buildLanEndpoints() {
     const actualPort = server.address() ? server.address().port : webPort;
@@ -290,9 +295,18 @@ function createBridgeServer(options = {}) {
         actions: bridge.actionsState,
         cachedLiveActions,
         controlsLayout,
+        updateInfo: updateChecker.getCached(),
         clients: wss ? wss.clients.size : 0,
         framesReceived: bridge.latestSnapshot.receivedFrameCount
       }));
+      return;
+    }
+
+    if (pathname === '/api/update-check' && req.method === 'GET') {
+      const force = reqUrl.searchParams.get('force') === '1' || reqUrl.searchParams.get('force') === 'true';
+      const info = await updateChecker.check(force);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(JSON.stringify(info));
       return;
     }
 

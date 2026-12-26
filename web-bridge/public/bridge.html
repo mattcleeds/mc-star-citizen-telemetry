@@ -28,9 +28,23 @@
     <div class="top-actions">
       <button id="btnQuickSyncUsb" class="btn btn-cyan" type="button" title="Push controls layout & map adb reverse on all USB Android tablets">SYNC USB</button>
       <button id="btnOpenMfd" class="btn" type="button" title="Open the live MFD / Controls display in a browser window">OPEN MFD</button>
+      <button id="btnHelpGuide" class="btn" type="button" title="Open Quick-Start Guide & Update Checker">HELP</button>
       <button id="btnQuitBridge" class="btn btn-danger" type="button" title="Stop the local Web Bridge server">QUIT</button>
     </div>
   </header>
+
+  <!-- GITHUB RELEASE UPDATE BANNER (hidden unless a newer release is found) -->
+  <div id="updateBanner" class="update-banner hidden">
+    <div class="update-banner-text">
+      <span class="pill pill-amber">UPDATE AVAILABLE</span>
+      <span id="updateBannerMessage">A newer version is available on GitHub Releases.</span>
+    </div>
+    <div class="btn-row compact">
+      <button id="btnDownloadUpdate" class="btn btn-green btn-sm hidden" type="button">DOWNLOAD INSTALLER</button>
+      <button id="btnViewRelease" class="btn btn-cyan btn-sm" type="button">VIEW RELEASE</button>
+      <button id="btnDismissUpdate" class="btn btn-sm" type="button" title="Dismiss banner">✕</button>
+    </div>
+  </div>
 
   <div id="toastBar" class="toast hidden"></div>
 
@@ -247,6 +261,79 @@
       </section>
     </div>
   </main>
+
+  <!-- ===================== HELP & QUICK-START GUIDE MODAL ===================== -->
+  <div id="helpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
+    <div class="help-modal-card">
+      <div class="help-modal-header">
+        <div>
+          <div id="helpModalTitle" class="help-modal-title">SC TELEMETRY MFD — HELP &amp; QUICK-START GUIDE</div>
+          <div id="helpModalSubtitle" class="help-modal-sub">Bridge version v---</div>
+        </div>
+        <button id="btnCloseHelp" class="btn btn-sm" type="button">CLOSE ✕</button>
+      </div>
+
+      <div class="help-modal-body">
+        <div class="help-update-box">
+          <div class="help-update-row">
+            <div>
+              <div class="help-section-title" style="margin-bottom: 2px">SOFTWARE UPDATES (GITHUB RELEASES)</div>
+              <div id="helpUpdateStatus" class="help-update-status">Checking GitHub Releases...</div>
+            </div>
+            <div class="btn-row compact">
+              <button id="btnCheckUpdates" class="btn btn-cyan btn-sm" type="button">CHECK FOR UPDATES</button>
+              <button id="btnHelpOpenReleases" class="btn btn-sm" type="button">RELEASES PAGE</button>
+            </div>
+          </div>
+          <div id="helpReleaseNotes" class="help-release-notes hidden"></div>
+        </div>
+
+        <div class="help-grid">
+          <section class="help-section">
+            <div class="help-section-title">1. STAR CITIZEN SETUP</div>
+            <ol class="help-list">
+              <li>Open Star Citizen &rarr; <b>Options &rarr; Comms, FOIP, VR &amp; Head Tracking</b> (bottom of list).</li>
+              <li>Set <b>Game Telemetry</b> = <b>Yes</b>.</li>
+              <li>Set <b>Game Telemetry Actions</b> = <b>Yes</b> <i>(required for the Controls screen &amp; Controls Editor)</i>.</li>
+              <li>Set <b>Game Telemetry Debug Info</b> = <b>Yes</b> <i>(optional: FPS, server FPS, ping &amp; shard)</i>.</li>
+              <li>Keep <b>Local Services Access</b> = <b>Local Only</b> (the PC Bridge connects to <code>127.0.0.1:2942</code>).</li>
+              <li>Click <b>Game Telemetry Passphrase</b> to copy it, paste it in <b>Overview &amp; Setup</b>, and click <b>CONNECT</b>.</li>
+            </ol>
+          </section>
+
+          <section class="help-section">
+            <div class="help-section-title">2. IPAD / TABLET WI-FI ACCESS</div>
+            <ol class="help-list">
+              <li>Ensure your iPad/tablet is on the same Wi-Fi network and allow TCP port <code>8080</code> on <b>Private</b> networks in Windows Firewall if prompted.</li>
+              <li>Point your iPad camera at the <b>QR code</b> in <b>Overview &amp; Setup</b> (or enter the LAN URL in Safari/Chrome).</li>
+              <li>On iPad Safari, tap <b>Share &rarr; Add to Home Screen</b> and launch <b>SC MFD</b> from the Home Screen for true full-screen mode.</li>
+              <li>Each tablet independently toggles between <b>MFD</b> and <b>CONTROLS</b>.</li>
+            </ol>
+          </section>
+
+          <section class="help-section">
+            <div class="help-section-title">3. VISUAL CONTROLS EDITOR</div>
+            <ol class="help-list">
+              <li>Connect to Star Citizen at least once so the Bridge fetches &amp; caches the live <code>ListTriggerableActions</code> catalog (cached locally so you can keep editing even when SC is closed).</li>
+              <li>Select any of the <b>12 situations</b> or enable the optional <b>Copilot</b> / <b>Gunner</b> seat overrides in the left sidebar.</li>
+              <li>Click <b>PIN</b> (top bar) or <b>MAIN</b> (active section) to cherry-pick controls, click any label to rename it, and use <b>+ ADD SECTION</b> or arrows to organize.</li>
+              <li>Click <b>SAVE &amp; LIVE SYNC</b> to update every connected iPad/browser immediately over WebSocket.</li>
+            </ol>
+          </section>
+
+          <section class="help-section">
+            <div class="help-section-title">4. USB ANDROID TABLETS &amp; SYNC USB</div>
+            <ol class="help-list">
+              <li>Enable <b>USB Debugging</b> on your Android 8.1+ tablet, plug it in, and tap <b>Allow</b> on the tablet prompt.</li>
+              <li>Click <b>SYNC USB</b> in the top bar (or <b>SAVE &amp; SYNC USB</b> in the editor) to push your custom <code>controls-layout.json</code> and map <code>adb reverse tcp:2942</code> in under a second — tablets hot-reload controls automatically with no APK rebuild.</li>
+              <li>In the Android app, tap <b>CONNECT &rarr; USB (127.0.0.1)</b> and paste your Star Citizen passphrase.</li>
+              <li>Settings &amp; layouts are stored locally at: <code id="helpDataDir">---</code></li>
+            </ol>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <script src="/controls-catalog.js"></script>
   <script src="/bridge.js"></script>

@@ -62,6 +62,8 @@
   let isDirty = false;
   let activeSitId = 'VEHICLE_SCM_COMBAT';
   let activeSectionIdx = 0;
+  let latestUpdateInfo = null;
+  let updateBannerDismissed = false;
 
   // ===================== HELPERS =====================
   function showToast(message, tone = 'ok') {
@@ -171,6 +173,13 @@
       bridgeInfo = await res.json();
       if (bridgeInfo.version && bridgeInfo.version.display) {
         $('versionBadge').textContent = bridgeInfo.version.display;
+        $('helpModalSubtitle').textContent = `Installed version ${bridgeInfo.version.display}`;
+      }
+      if (bridgeInfo.dataDir) {
+        $('helpDataDir').textContent = bridgeInfo.dataDir;
+      }
+      if (bridgeInfo.updateInfo) {
+        renderUpdateInfo(bridgeInfo.updateInfo);
       }
       if (bridgeInfo.localUrl) {
         $('localUrlPill').textContent = bridgeInfo.localUrl;
@@ -528,7 +537,13 @@
     listEl.innerHTML = '';
 
     if (filtered.length === 0) {
-      listEl.innerHTML = '<div class="empty-note">No actions match your filter. Connect to Star Citizen (or start Demo) and click REFRESH FROM SC.</div>';
+      if (liveActionsState.error) {
+        listEl.innerHTML = `<div class="empty-note" style="color: var(--amber)">Actions error: ${escapeHtml(liveActionsState.error)}<br/><br/>Make sure <b>Game Telemetry Actions</b> is enabled in Star Citizen Options.</div>`;
+      } else if (actions.length === 0) {
+        listEl.innerHTML = '<div class="empty-note">No actions loaded yet. Connect to Star Citizen (with <b>Game Telemetry Actions = Yes</b>) or click <b>START DEMO</b> on the Overview &amp; Setup tab.</div>';
+      } else {
+        listEl.innerHTML = '<div class="empty-note">No actions match your current search/filter.</div>';
+      }
       return;
     }
 
@@ -875,6 +890,92 @@
     ws.onerror = () => { try { ws.close(); } catch (_) {} };
   }
 
+  // ===================== HELP MODAL & UPDATE CHECKER =====================
+  function renderUpdateInfo(info) {
+    if (!info) return;
+    latestUpdateInfo = info;
+
+    const statusEl = $('helpUpdateStatus');
+    const notesEl = $('helpReleaseNotes');
+    const banner = $('updateBanner');
+    const dlBtn = $('btnDownloadUpdate');
+    const verBadge = $('versionBadge');
+
+    if (info.updateAvailable) {
+      const msg = `New release v${info.latestVersion} is available on GitHub (you are on v${info.currentVersion}).`;
+      statusEl.textContent = msg;
+      statusEl.style.color = 'var(--amber)';
+      $('updateBannerMessage').textContent = msg;
+      if (info.installerUrl) {
+        dlBtn.classList.remove('hidden');
+        dlBtn.textContent = info.installerName ? `DOWNLOAD ${info.installerName}` : 'DOWNLOAD INSTALLER';
+      } else {
+        dlBtn.classList.add('hidden');
+      }
+      if (!updateBannerDismissed) {
+        banner.classList.remove('hidden');
+      }
+      setPillTone(verBadge, 'amber');
+      verBadge.title = msg;
+    } else {
+      banner.classList.add('hidden');
+      setPillTone(verBadge, 'off');
+      if (info.status === 'up_to_date') {
+        statusEl.textContent = `Up to date — v${info.currentVersion} matches latest GitHub Release (v${info.latestVersion}).`;
+        statusEl.style.color = 'var(--green)';
+      } else if (info.status === 'no_releases') {
+        statusEl.textContent = `Running v${info.currentVersion} — no GitHub Releases published yet.`;
+        statusEl.style.color = 'var(--text-secondary)';
+      } else if (info.status === 'error') {
+        statusEl.textContent = `Could not check GitHub Releases (${info.error || 'offline'}).`;
+        statusEl.style.color = 'var(--text-secondary)';
+      }
+    }
+
+    if (info.releaseNotes && info.releaseNotes.trim()) {
+      notesEl.textContent = info.releaseNotes.trim();
+      notesEl.classList.remove('hidden');
+    } else {
+      notesEl.classList.add('hidden');
+    }
+  }
+
+  async function checkForUpdates(force = false, showFeedbackToast = false) {
+    const btn = $('btnCheckUpdates');
+    btn.disabled = true;
+    try {
+      const res = await fetch(`/api/update-check${force ? '?force=1' : ''}`);
+      if (!res.ok) return;
+      const info = await res.json();
+      if (force) updateBannerDismissed = false;
+      renderUpdateInfo(info);
+      if (showFeedbackToast) {
+        if (info.updateAvailable) {
+          showToast(`Update available: v${info.latestVersion}!`, 'warn');
+        } else if (info.status === 'up_to_date') {
+          showToast(`You are up to date (v${info.currentVersion}).`, 'ok');
+        } else if (info.status === 'no_releases') {
+          showToast('No GitHub Releases published yet.', 'warn');
+        } else {
+          showToast(`Update check failed: ${info.error || 'offline'}`, 'warn');
+        }
+      }
+    } catch (err) {
+      if (showFeedbackToast) showToast(`Update check failed: ${err.message}`, 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function openHelpModal() {
+    $('helpModal').classList.remove('hidden');
+    if (!latestUpdateInfo) checkForUpdates(false, false);
+  }
+
+  function closeHelpModal() {
+    $('helpModal').classList.add('hidden');
+  }
+
   // ===================== EVENT WIRING =====================
   function selectTab(tab) {
     const isOverview = tab === 'overview';
@@ -889,6 +990,37 @@
   $('tabEditor').addEventListener('click', () => selectTab('editor'));
 
   $('btnOpenMfd').addEventListener('click', () => window.open('/', '_blank'));
+  $('btnHelpGuide').addEventListener('click', openHelpModal);
+  $('versionBadge').style.cursor = 'pointer';
+  $('versionBadge').title = 'Click for Help & Update Check';
+  $('versionBadge').addEventListener('click', openHelpModal);
+  $('btnCloseHelp').addEventListener('click', closeHelpModal);
+  $('helpModal').addEventListener('click', (e) => {
+    if (e.target === $('helpModal')) closeHelpModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('helpModal').classList.contains('hidden')) closeHelpModal();
+  });
+
+  $('btnCheckUpdates').addEventListener('click', () => checkForUpdates(true, true));
+  $('btnHelpOpenReleases').addEventListener('click', () => {
+    const url = (latestUpdateInfo && latestUpdateInfo.releaseUrl) || 'https://github.com/mattcleeds/mc-star-citizen-telemetry/releases';
+    window.open(url, '_blank');
+  });
+  $('btnViewRelease').addEventListener('click', () => {
+    const url = (latestUpdateInfo && latestUpdateInfo.releaseUrl) || 'https://github.com/mattcleeds/mc-star-citizen-telemetry/releases';
+    window.open(url, '_blank');
+  });
+  $('btnDownloadUpdate').addEventListener('click', () => {
+    if (latestUpdateInfo && latestUpdateInfo.installerUrl) {
+      window.open(latestUpdateInfo.installerUrl, '_blank');
+    }
+  });
+  $('btnDismissUpdate').addEventListener('click', () => {
+    updateBannerDismissed = true;
+    $('updateBanner').classList.add('hidden');
+  });
+
   $('btnQuickSyncUsb').addEventListener('click', () => syncUsbNow(isDirty));
   $('btnSyncUsbPanel').addEventListener('click', () => syncUsbNow(isDirty));
   $('btnRefreshUsb').addEventListener('click', refreshUsbDevices);
@@ -1039,6 +1171,7 @@
   loadBridgeInfo();
   refreshUsbDevices();
   connectWebSocket();
+  checkForUpdates(false, false);
   setInterval(() => {
     fetch('/api/health').then((r) => r.json()).then((h) => {
       if (h && typeof h.clients === 'number') $('statClients').textContent = String(h.clients);
