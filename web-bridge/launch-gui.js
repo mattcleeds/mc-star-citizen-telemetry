@@ -81,7 +81,7 @@ function openFramelessWindow(url, dataDir) {
       windowsHide: false
     });
     child.unref();
-    return;
+    return child;
   }
 
   // Fallback to system default browser
@@ -89,6 +89,7 @@ function openFramelessWindow(url, dataDir) {
     const child = spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true });
     child.unref();
   }
+  return null;
 }
 
 async function main() {
@@ -107,6 +108,7 @@ async function main() {
     webPort: opts.port,
     dataDir,
     noAutoConnect: Boolean(opts.noAutoConnect),
+    shutdownOnGuiClose: !opts.noWindow,
     onShutdown: () => process.exit(0)
   });
 
@@ -114,7 +116,21 @@ async function main() {
   const actualGuiUrl = `http://127.0.0.1:${port}/bridge`;
   console.log(`SC Telemetry MFD Bridge ${app.appVersion.display} running at ${actualGuiUrl}`);
   if (!opts.noWindow) {
-    openFramelessWindow(actualGuiUrl, dataDir);
+    const launchedAt = Date.now();
+    const browserChild = openFramelessWindow(actualGuiUrl, dataDir);
+    if (browserChild) {
+      browserChild.on('exit', () => {
+        // Fallback if the Edge --app window was closed before its WebSocket ever connected
+        if ((Date.now() - launchedAt) > 1000 && app.getBridgeGuiClientCount() === 0) {
+          setTimeout(async () => {
+            if (app.getBridgeGuiClientCount() === 0) {
+              await app.close();
+              process.exit(0);
+            }
+          }, 1500);
+        }
+      });
+    }
   }
 
   process.on('SIGINT', async () => {

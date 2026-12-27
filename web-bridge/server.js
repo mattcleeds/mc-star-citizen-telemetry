@@ -290,6 +290,26 @@ function createBridgeServer(options = {}) {
     }
   }
 
+  // Bridge GUI window auto-shutdown coordinator (enabled by launch-gui.js when running as desktop app)
+  const shutdownOnGuiClose = Boolean(options.shutdownOnGuiClose);
+  const guiCloseGraceMs = Math.max(100, Number(options.guiCloseGraceMs) || 1500);
+  const bridgeGuiClients = new Set();
+  let bridgeGuiEverConnected = false;
+  let guiCloseShutdownTimer = null;
+
+  function triggerGracefulShutdown() {
+    if (isClosing) return;
+    broadcast({ type: 'shutdown' });
+    setTimeout(async () => {
+      await close();
+      if (typeof options.onShutdown === 'function') {
+        options.onShutdown();
+      } else if (require.main === module) {
+        process.exit(0);
+      }
+    }, 150);
+  }
+
   function getActualPort() {
     return server.address() ? server.address().port : webPort;
   }
@@ -707,17 +727,9 @@ function createBridgeServer(options = {}) {
         res.end(JSON.stringify({ ok: false, error: 'Shutdown is only allowed from the local PC.' }));
         return;
       }
-      broadcast({ type: 'shutdown' });
       res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ ok: true }));
-      setTimeout(async () => {
-        await close();
-        if (typeof options.onShutdown === 'function') {
-          options.onShutdown();
-        } else if (require.main === module) {
-          process.exit(0);
-        }
-      }, 150);
+      triggerGracefulShutdown();
       return;
     }
 
@@ -808,7 +820,36 @@ function createBridgeServer(options = {}) {
   bridge.on('actionResult', (res) => broadcast({ type: 'actionResult', data: res }));
   bridge.on('snapshot', (snap) => scheduleSnapshotFlush(snap));
 
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, req) => {
+    let isBridgeGui = false;
+    try {
+      const wsUrl = new URL((req && req.url) || '/ws', 'http://localhost');
+      isBridgeGui = wsUrl.searchParams.get('client') === 'bridge-gui' &&
+        isLoopbackAddress(req && req.socket && req.socket.remoteAddress);
+    } catch (_) {}
+
+    if (isBridgeGui) {
+      bridgeGuiClients.add(ws);
+      bridgeGuiEverConnected = true;
+      if (guiCloseShutdownTimer) {
+        clearTimeout(guiCloseShutdownTimer);
+        guiCloseShutdownTimer = null;
+      }
+      ws.on('close', () => {
+        bridgeGuiClients.delete(ws);
+        if (shutdownOnGuiClose && bridgeGuiEverConnected && bridgeGuiClients.size === 0 && !isClosing) {
+          if (guiCloseShutdownTimer) clearTimeout(guiCloseShutdownTimer);
+          guiCloseShutdownTimer = setTimeout(() => {
+            guiCloseShutdownTimer = null;
+            if (bridgeGuiClients.size === 0 && !isClosing) {
+              triggerGracefulShutdown();
+            }
+          }, guiCloseGraceMs);
+          if (guiCloseShutdownTimer.unref) guiCloseShutdownTimer.unref();
+        }
+      });
+    }
+
     ws.send(JSON.stringify({
       type: 'init',
       data: {
@@ -950,6 +991,10 @@ function createBridgeServer(options = {}) {
         clearTimeout(usbStateClearTimer);
         usbStateClearTimer = null;
       }
+      if (guiCloseShutdownTimer) {
+        clearTimeout(guiCloseShutdownTimer);
+        guiCloseShutdownTimer = null;
+      }
       if (flushTimer) {
         clearTimeout(flushTimer);
         flushTimer = null;
@@ -967,7 +1012,15 @@ function createBridgeServer(options = {}) {
     });
   }
 
-  return { server, wss, bridge, appVersion, start, close };
+  return {
+    server,
+    wss,
+    bridge,
+    appVersion,
+    start,
+    close,
+    getBridgeGuiClientCount: () => bridgeGuiClients.size
+  };
 }
 
 if (require.main === module) {

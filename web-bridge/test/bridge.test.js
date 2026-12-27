@@ -434,6 +434,7 @@ test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls lay
     assert.ok(bridgeHtml.includes('id="btnSaveAndSync"'));
     assert.ok(!bridgeHtml.includes('id="btnSaveLive"'));
     assert.ok(!bridgeHtml.includes('id="btnSaveAndUsb"'));
+    assert.ok(!bridgeHtml.includes('id="btnQuitBridge"'));
     assert.ok(bridgeHtml.includes('id="usbTargetApkBadge"'));
 
     // Tablet launch handshake (/api/tablet-hello) version comparison
@@ -654,6 +655,60 @@ test('POST /api/shutdown closes server promptly even while a WebSocket client st
     assert.equal(gotShutdownMsg, true);
   } finally {
     if (ws) { try { ws.terminate(); } catch (_) {} }
+    await app.close();
+    fs.rmSync(tmpDataDir, { recursive: true, force: true });
+  }
+});
+
+test('shutdownOnGuiClose survives quick reload (F5) and shuts down cleanly when Bridge GUI window closes', async () => {
+  const tmpDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-mfd-guiclose-test-'));
+  let shutdownCalled = false;
+  const app = createBridgeServer({
+    webPort: 0,
+    noAutoConnect: true,
+    disableUsbWatch: true,
+    shutdownOnGuiClose: true,
+    guiCloseGraceMs: 250,
+    dataDir: tmpDataDir,
+    onShutdown: () => { shutdownCalled = true; }
+  });
+  const { port } = await app.start();
+  let ipadWs;
+  let guiWs1;
+  let guiWs2;
+  try {
+    ipadWs = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    guiWs1 = new WebSocket(`ws://127.0.0.1:${port}/ws?client=bridge-gui`);
+    await Promise.all([
+      new Promise((resolve, reject) => { ipadWs.once('open', resolve); ipadWs.once('error', reject); }),
+      new Promise((resolve, reject) => { guiWs1.once('open', resolve); guiWs1.once('error', reject); })
+    ]);
+    assert.equal(app.getBridgeGuiClientCount(), 1);
+
+    // Simulate F5 reload: close guiWs1 and reconnect guiWs2 within 60ms -> must NOT shut down
+    guiWs1.close();
+    await new Promise((r) => setTimeout(r, 60));
+    guiWs2 = new WebSocket(`ws://127.0.0.1:${port}/ws?client=bridge-gui`);
+    await new Promise((resolve, reject) => { guiWs2.once('open', resolve); guiWs2.once('error', reject); });
+    await new Promise((r) => setTimeout(r, 320));
+    assert.equal(shutdownCalled, false, 'Quick reload must not trigger Bridge shutdown');
+
+    // Simulate clicking window X: close guiWs2 with no reconnect -> must trigger shutdown even with iPad connected
+    guiWs2.close();
+    await new Promise((resolve, reject) => {
+      const deadline = Date.now() + 1500;
+      const poll = () => {
+        if (shutdownCalled) return resolve();
+        if (Date.now() > deadline) return reject(new Error('Expected Bridge shutdown after GUI window closed'));
+        setTimeout(poll, 25);
+      };
+      poll();
+    });
+    assert.equal(shutdownCalled, true);
+  } finally {
+    for (const sock of [ipadWs, guiWs1, guiWs2]) {
+      if (sock) { try { sock.terminate(); } catch (_) {} }
+    }
     await app.close();
     fs.rmSync(tmpDataDir, { recursive: true, force: true });
   }

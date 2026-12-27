@@ -1045,7 +1045,7 @@
       wsRetryTimer = null;
     }
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+    ws = new WebSocket(`${proto}//${window.location.host}/ws?client=bridge-gui`);
 
     ws.onmessage = (ev) => {
       let msg;
@@ -1265,17 +1265,6 @@
   $('btnUpdateUsbTablets').addEventListener('click', updateUsbTabletsNow);
   $('btnRestartAdb').addEventListener('click', restartAdbNow);
   $('btnRefreshUsb').addEventListener('click', refreshUsbDevices);
-
-  $('btnQuitBridge').addEventListener('click', async () => {
-    if (!window.confirm('Stop the SC Telemetry MFD Web Bridge server?')) return;
-    try {
-      await fetch('/api/shutdown', { method: 'POST' });
-      showToast('Bridge server stopped. You can close this window.', 'warn');
-      setTimeout(() => { try { window.close(); } catch (_) {} }, 350);
-    } catch (err) {
-      showToast(`Could not stop bridge: ${err.message}`, 'err');
-    }
-  });
 
   function readConnForm() {
     return {
