@@ -13,24 +13,6 @@
   const { CompassHeadingCanvas, ShieldHullCanvas } = window.MfdCanvases;
   const { WebSilhouetteRegistry } = window.ShipSilhouettes;
 
-  const DEMO_SCENARIOS = [
-    ['SCM', 'demo_mode_scm'],
-    ['NAV', 'demo_mode_nav'],
-    ['MISL', 'demo_mode_missile'],
-    ['SCAN', 'demo_mode_scan'],
-    ['MINE', 'demo_mode_mining'],
-    ['SALV', 'demo_mode_salvage'],
-    ['COPLT', 'demo_mode_copilot'],
-    ['GUNNR', 'demo_mode_gunner'],
-    ['ROVER', 'demo_mode_ground'],
-    ['GRAV', 'demo_mode_gravlev'],
-    ['FOOT', 'demo_mode_on_foot'],
-    ['EVA', 'demo_mode_eva'],
-    ['FIRE!', 'demo_gunfire_pulse']
-  ];
-
-  const DEMO_CYCLE_SEQUENCE = DEMO_SCENARIOS.map((s) => s[1]);
-
   const $ = (id) => document.getElementById(id);
 
   // Per-device UI state persisted in localStorage so iPad #1 can show MFD while iPad #2 shows CONTROLS
@@ -39,9 +21,6 @@
   if (!['MAIN', 'EMOTES', 'ALL'].includes(controlsSubPage)) controlsSubPage = 'MAIN';
 
   let onFootCombatActive = false;
-  let cycleModesEnabled = false;
-  let cycleModeIndex = 0;
-  let cycleTimer = null;
 
   let bridgeStatus = { type: 'DISCONNECTED' };
   let bridgeVersion = { version: '', commit: '', display: 'v---' };
@@ -49,7 +28,6 @@
     scHost: '127.0.0.1',
     scPort: 2942,
     hasPassphrase: false,
-    demoCycleSeconds: 8,
     uiFpsCap: 15
   };
   let actionsState = { actions: [], loading: false, error: null };
@@ -190,7 +168,6 @@
           break;
         case 'config':
           bridgeConfig = { ...bridgeConfig, ...msg.data };
-          if (cycleModesEnabled) scheduleNextCycleTick();
           break;
         case 'actions':
           actionsState = msg.data || { actions: [], loading: false, error: null };
@@ -220,31 +197,6 @@
     };
   }
 
-  // ===================== CYCLE MODES =====================
-  function stopCycleModes() {
-    cycleModesEnabled = false;
-    if (cycleTimer) {
-      clearTimeout(cycleTimer);
-      cycleTimer = null;
-    }
-    setTone($('btnCycleModes'), 'off');
-  }
-
-  function scheduleNextCycleTick() {
-    if (cycleTimer) clearTimeout(cycleTimer);
-    const sec = Math.min(120, Math.max(2, Number(bridgeConfig.demoCycleSeconds) || 8));
-    cycleTimer = setTimeout(() => {
-      if (!cycleModesEnabled || bridgeStatus.type !== 'DEMO') return;
-      cycleModeIndex = (cycleModeIndex + 1) % DEMO_CYCLE_SEQUENCE.length;
-      const nextAction = DEMO_CYCLE_SEQUENCE[cycleModeIndex];
-      if (nextAction !== 'demo_gunfire_pulse') {
-        onFootCombatActive = false;
-      }
-      triggerAction(nextAction, null);
-      scheduleNextCycleTick();
-    }, sec * 1000);
-  }
-
   // ===================== HEADER & FUNCTION MODE =====================
   function applyFunctionMode(mode) {
     functionMode = mode;
@@ -271,51 +223,34 @@
   }
 
   function renderConnectionStatus() {
-    const isDemo = bridgeStatus.type === 'DEMO';
-    $('demoScenarioBar').classList.toggle('hidden', !isDemo);
-    $('btnCycleModes').classList.toggle('hidden', !isDemo);
-    if (!isDemo && cycleModesEnabled) stopCycleModes();
-
     const dot = $('statusDot');
     const txt = $('connectionStatus');
-    const btnDemo = $('btnDemo');
     const btnConnect = $('btnConnect');
 
     switch (bridgeStatus.type) {
       case 'CONNECTING':
         dot.style.color = 'var(--amber)';
         txt.textContent = `CONNECTING TO ${bridgeStatus.endpoint}...`;
-        btnDemo.textContent = 'DEMO';
         btnConnect.textContent = 'SETUP';
         break;
       case 'CONNECTED':
         dot.style.color = 'var(--green)';
         txt.textContent = 'LIVE STAR CITIZEN TELEMETRY • LAN WIFI CONNECTION';
-        btnDemo.textContent = 'DEMO';
         btnConnect.textContent = 'LINK';
-        break;
-      case 'DEMO':
-        dot.style.color = 'var(--amber)';
-        txt.textContent = 'SIMULATED DEMO STREAM (20 Hz)';
-        btnDemo.textContent = 'STOP';
-        btnConnect.textContent = 'CONNECT';
         break;
       case 'AUTH_FAILED':
         dot.style.color = 'var(--red)';
         txt.textContent = `AUTH FAILED: ${bridgeStatus.message}`;
-        btnDemo.textContent = 'DEMO';
         btnConnect.textContent = 'CONNECT';
         break;
       case 'RECONNECTING':
         dot.style.color = 'var(--amber)';
         txt.textContent = `RETRY ${bridgeStatus.retrySeconds}s (${bridgeStatus.endpoint}): ${bridgeStatus.reason}`;
-        btnDemo.textContent = 'DEMO';
         btnConnect.textContent = 'SETUP';
         break;
       default:
         dot.style.color = 'var(--text-muted)';
-        txt.textContent = 'DISCONNECTED — TAP CONNECT OR DEMO';
-        btnDemo.textContent = 'DEMO';
+        txt.textContent = 'DISCONNECTED — TAP CONNECT';
         btnConnect.textContent = 'CONNECT';
         break;
     }
@@ -1513,8 +1448,8 @@
         const div = document.createElement('div');
         div.className = 'ctrl-empty-msg';
         div.textContent = controlsSubPage === 'EMOTES'
-          ? "No emotes reported by Star Citizen yet.\n\nTap DEMO to preview character emotes, or CONNECT with 'Game Telemetry Actions' enabled."
-          : "No actions loaded yet.\n\nTap DEMO to try interactive situational controls, or CONNECT to Star Citizen with 'Game Telemetry Actions' enabled.";
+          ? "No emotes reported by Star Citizen yet.\n\nTap CONNECT with 'Game Telemetry Actions' enabled in Star Citizen Options."
+          : "No actions loaded yet.\n\nTap CONNECT to Star Citizen with 'Game Telemetry Actions' enabled in Star Citizen Options.";
         container.appendChild(div);
         return;
       }
@@ -1537,23 +1472,6 @@
         }
         container.appendChild(grid);
       }
-    }
-  }
-
-  function buildDemoScenarioBar() {
-    const bar = $('demoScenarioBar');
-    bar.innerHTML = '<span class="demo-bar-label">DEMO:</span>';
-    for (const [title, actionName] of DEMO_SCENARIOS) {
-      const isFire = actionName === 'demo_gunfire_pulse';
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `demo-btn pill ${isFire ? 'pill-red' : 'pill-amber'}`;
-      btn.textContent = title;
-      btn.addEventListener('click', () => {
-        if (!isFire) onFootCombatActive = false;
-        triggerAction(actionName, null);
-      });
-      bar.appendChild(btn);
     }
   }
 
@@ -1617,7 +1535,6 @@
 
   // ===================== CONNECT / SETTINGS MODAL =====================
   function openConnectModal() {
-    const inDemo = bridgeStatus.type === 'DEMO';
     $('modalVersion').textContent = bridgeVersion.display || 'v---';
     $('inputScHost').value = bridgeConfig.scHost || '127.0.0.1';
     $('inputScPort').value = String(bridgeConfig.scPort || 2942);
@@ -1626,8 +1543,7 @@
       ? 'Saved on PC bridge (leave blank to keep, or enter new)'
       : 'Paste passphrase from SC Options > Comms';
     $('inputFpsCap').value = String(bridgeConfig.uiFpsCap || 15);
-    $('inputCycleSec').value = String(bridgeConfig.demoCycleSeconds || 8);
-    $('btnModalNeutral').textContent = inDemo ? 'SAVE SETTINGS' : 'DISCONNECT';
+    $('btnModalNeutral').textContent = 'DISCONNECT';
     $('modalError').classList.add('hidden');
     $('connectModal').classList.remove('hidden');
   }
@@ -1641,7 +1557,6 @@
     const port = Number($('inputScPort').value);
     const passphrase = $('inputPassphrase').value.trim();
     const uiFpsCap = Number($('inputFpsCap').value);
-    const demoCycleSeconds = Number($('inputCycleSec').value);
     const errEl = $('modalError');
 
     if (!host) {
@@ -1654,18 +1569,13 @@
       errEl.classList.remove('hidden');
       return null;
     }
-    if (!Number.isInteger(demoCycleSeconds) || demoCycleSeconds < 2 || demoCycleSeconds > 120) {
-      errEl.textContent = 'Cycle Modes interval must be between 2 and 120 seconds.';
-      errEl.classList.remove('hidden');
-      return null;
-    }
     if (!Number.isInteger(uiFpsCap) || uiFpsCap < 5 || uiFpsCap > 30) {
       errEl.textContent = 'UI FPS cap must be between 5 and 30.';
       errEl.classList.remove('hidden');
       return null;
     }
     errEl.classList.add('hidden');
-    return { host, port, passphrase, uiFpsCap, demoCycleSeconds };
+    return { host, port, passphrase, uiFpsCap };
   }
 
   // ===================== FULLSCREEN & WAKE LOCK =====================
@@ -1705,24 +1615,6 @@
   $('btnFuncMfd').addEventListener('click', () => applyFunctionMode('MFD'));
   $('btnFuncControls').addEventListener('click', () => applyFunctionMode('CONTROLS'));
 
-  $('btnCycleModes').addEventListener('click', () => {
-    if (bridgeStatus.type !== 'DEMO') return;
-    cycleModesEnabled = !cycleModesEnabled;
-    setTone($('btnCycleModes'), cycleModesEnabled ? 'green' : 'off');
-    if (cycleModesEnabled) scheduleNextCycleTick();
-    else stopCycleModes();
-  });
-
-  $('btnDemo').addEventListener('click', () => {
-    if (bridgeStatus.type === 'DEMO') {
-      stopCycleModes();
-      wsSend({ type: 'disconnect' });
-    } else {
-      cycleModeIndex = 0;
-      wsSend({ type: 'startDemo' });
-    }
-  });
-
   $('btnConnect').addEventListener('click', openConnectModal);
   $('btnModalCancel').addEventListener('click', closeConnectModal);
   $('connectModal').addEventListener('click', (e) => {
@@ -1744,22 +1636,13 @@
   $('btnModalConnect').addEventListener('click', () => {
     const form = readModalForm();
     if (!form) return;
-    stopCycleModes();
     wsSend({ type: 'connect', ...form });
     closeConnectModal();
   });
 
   $('btnModalNeutral').addEventListener('click', () => {
-    if (bridgeStatus.type === 'DEMO') {
-      const form = readModalForm();
-      if (!form) return;
-      wsSend({ type: 'saveSettings', ...form });
-      closeConnectModal();
-    } else {
-      stopCycleModes();
-      wsSend({ type: 'disconnect' });
-      closeConnectModal();
-    }
+    wsSend({ type: 'disconnect' });
+    closeConnectModal();
   });
 
   $('btnCtrlMain').addEventListener('click', () => selectControlsSubPage('MAIN'));
@@ -1777,7 +1660,6 @@
   });
 
   // Boot
-  buildDemoScenarioBar();
   setupFullscreenAndWakeLock();
   applyFunctionMode(functionMode);
   selectControlsSubPage(controlsSubPage);

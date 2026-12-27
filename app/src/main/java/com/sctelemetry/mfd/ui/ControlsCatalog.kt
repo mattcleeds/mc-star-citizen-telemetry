@@ -204,12 +204,11 @@ object ControlsCatalog {
         customLayout: CustomControlsLayout? = null,
         seatRole: SeatRole = SeatRole.NONE
     ): List<ControlSection> {
-        val realActions = actions.filterNot { it.actionName.startsWith("demo_") }
         val labels = customLayout?.labels.orEmpty()
         return when (subPage) {
-            ControlsSubPage.MAIN -> buildMainSections(realActions, situation, customLayout, seatRole)
-            ControlsSubPage.EMOTES -> buildEmoteSections(realActions, labels)
-            ControlsSubPage.ALL -> buildAllSections(realActions, labels)
+            ControlsSubPage.MAIN -> buildMainSections(actions, situation, customLayout, seatRole)
+            ControlsSubPage.EMOTES -> buildEmoteSections(actions, labels)
+            ControlsSubPage.ALL -> buildAllSections(actions, labels)
         }
     }
 

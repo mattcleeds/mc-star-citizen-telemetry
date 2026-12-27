@@ -19,7 +19,6 @@ A companion **Multi-Function Display (MFD)** and **Touch Controls Deck** for **S
   - **MAIN**, **EMOTES**, and **ALL** tabs with a top favourites bar (**Wipe Visor** always pinned first) and long-press support for holdable actions.
   - **Visual Controls Editor** (built into the PC Bridge): Cherry-pick which real Star Citizen actions appear in each situation (including optional dedicated **Copilot** and **Gunner** control layouts), rename button labels, and organize sections. Changes sync live to iPads/browsers and push in one click to USB Android tablets.
 - **Multi-Device Support**: Run any mix of iPads, Android tablets, and browsers at the same time — each screen independently toggles between **MFD** and **CONTROLS**.
-- **Built-in Demo Mode**: Preview every mode and seat (including Copilot, Gunner, Mining, Salvage, and On Foot) without launching Star Citizen, with an optional auto-cycling **Cycle Modes** toggle.
 - **Built-in Help & Update Alerts**: The PC Bridge includes a Quick-Start Guide and automatically notifies you when a newer GitHub Release is available.
 
 ---

@@ -26,8 +26,8 @@ class ShipSilhouetteRegistryTest {
     }
 
     @Test
-    fun matchesAllDemoModeVehiclesCleanly() {
-        val demoVehicles = listOf(
+    fun matchesSampleVehiclesAcrossTypesCleanly() {
+        val sampleVehicles = listOf(
             "Anvil F7C-M Super Hornet Mk II" to "ANVL_Hornet_F7CM_Mk2",
             "Anvil Terrapin" to "ANVL_Terrapin",
             "MISC Prospector" to "MISC_Prospector",
@@ -35,7 +35,7 @@ class ShipSilhouetteRegistryTest {
             "RSI Ursa Rover" to "RSI_Ursa_Rover",
             "Drake Dragonfly Black" to "DRAK_Dragonfly"
         )
-        for ((name, cls) in demoVehicles) {
+        for ((name, cls) in sampleVehicles) {
             val key = ShipSilhouetteMatcher.findBestKey(entries, name, cls)
             assertNotNull("Expected silhouette match for $name ($cls)", key)
         }

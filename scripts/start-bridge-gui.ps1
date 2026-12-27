@@ -5,12 +5,10 @@
 
 .EXAMPLE
     .\scripts\start-bridge-gui.ps1
-    .\scripts\start-bridge-gui.ps1 -Demo
     .\scripts\start-bridge-gui.ps1 -AlsoConnectUsb
 #>
 param(
     [int]$Port = 8080,
-    [switch]$Demo,
     [switch]$AlsoConnectUsb
 )
 
@@ -39,6 +37,5 @@ if ($AlsoConnectUsb) {
 }
 
 $argsList = @((Join-Path $BridgeDir "launch-gui.js"), "--port", "$Port")
-if ($Demo) { $argsList += "--demo" }
 
 & $node @argsList

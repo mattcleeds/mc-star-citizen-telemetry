@@ -6,14 +6,12 @@
 .EXAMPLE
     .\scripts\export-live-controls.ps1
     .\scripts\export-live-controls.ps1 -Passphrase "your-sc-passphrase"
-    .\scripts\export-live-controls.ps1 -Demo
 #>
 param(
     [string]$ScHost = "",
     [int]$ScPort = 0,
     [string]$Passphrase = "",
-    [string]$OutDir = "",
-    [switch]$Demo
+    [string]$OutDir = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -40,7 +38,6 @@ if ($ScHost) { $argsList += @("--sc-host", $ScHost) }
 if ($ScPort -gt 0) { $argsList += @("--sc-port", "$ScPort") }
 if ($Passphrase) { $argsList += @("--passphrase", $Passphrase) }
 if ($OutDir) { $argsList += @("--out-dir", $OutDir) }
-if ($Demo) { $argsList += "--demo" }
 
 & $node @argsList
 exit $LASTEXITCODE

@@ -12,7 +12,6 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if ((a === '--port' || a === '-p') && argv[i + 1]) opts.port = Number(argv[++i]);
-    else if (a === '--demo') opts.demo = true;
     else if (a === '--no-auto-connect') opts.noAutoConnect = true;
     else if (a === '--data-dir' && argv[i + 1]) opts.dataDir = argv[++i];
     else if (a === '--no-window') opts.noWindow = true;
@@ -107,7 +106,6 @@ async function main() {
   const app = createBridgeServer({
     webPort: opts.port,
     dataDir,
-    demo: Boolean(opts.demo),
     noAutoConnect: Boolean(opts.noAutoConnect),
     onShutdown: () => process.exit(0)
   });

@@ -134,10 +134,7 @@
     if (cachedLiveActions && cachedLiveActions.actions && cachedLiveActions.actions.length > 0) {
       return { source: 'CACHED', label: `CACHED SC ACTIONS (${cachedLiveActions.actions.length})`, tone: 'cyan', actions: cachedLiveActions.actions };
     }
-    if (liveActionsState.actions && liveActionsState.actions.length > 0) {
-      return { source: 'DEMO', label: `DEMO ACTIONS (${liveActionsState.actions.length})`, tone: 'amber', actions: liveActionsState.actions };
-    }
-    return { source: 'EMPTY', label: 'NO ACTIONS LOADED (CONNECT SC OR DEMO)', tone: 'off', actions: [] };
+    return { source: 'EMPTY', label: 'NO ACTIONS LOADED (CONNECT TO STAR CITIZEN)', tone: 'off', actions: [] };
   }
 
   function getLabelForAction(actionName) {
@@ -526,14 +523,12 @@
       ? 'Saved on PC (leave blank to keep, or enter new)'
       : 'Paste passphrase from Star Citizen';
     $('uiFpsCap').value = String(cfg.uiFpsCap || 15);
-    $('demoCycleSec').value = String(cfg.demoCycleSeconds || 8);
   }
 
   function renderConnectionStatus() {
     const dot = $('statusDot');
     const sub = $('statusSubtitle');
     const pill = $('connStatusPill');
-    const demoBtn = $('btnToggleDemo');
 
     switch (bridgeStatus.type) {
       case 'CONNECTED': {
@@ -545,7 +540,6 @@
           : 'LIVE STAR CITIZEN TELEMETRY • LAN WIFI CONNECTION';
         pill.textContent = 'LIVE CONNECTED';
         setPillTone(pill, 'green');
-        demoBtn.textContent = 'START DEMO';
         break;
       }
       case 'CONNECTING':
@@ -553,35 +547,24 @@
         sub.textContent = `CONNECTING TO ${bridgeStatus.endpoint}...`;
         pill.textContent = 'CONNECTING';
         setPillTone(pill, 'amber');
-        demoBtn.textContent = 'START DEMO';
         break;
       case 'RECONNECTING':
         dot.style.color = 'var(--amber)';
         sub.textContent = `RETRYING ${bridgeStatus.endpoint} (${bridgeStatus.retrySeconds}s): ${bridgeStatus.reason}`;
         pill.textContent = 'RECONNECTING';
         setPillTone(pill, 'amber');
-        demoBtn.textContent = 'START DEMO';
-        break;
-      case 'DEMO':
-        dot.style.color = 'var(--amber)';
-        sub.textContent = 'SIMULATED DEMO STREAM (20 Hz)';
-        pill.textContent = 'DEMO MODE';
-        setPillTone(pill, 'amber');
-        demoBtn.textContent = 'STOP DEMO';
         break;
       case 'AUTH_FAILED':
         dot.style.color = 'var(--red)';
         sub.textContent = `AUTH FAILED: ${bridgeStatus.message}`;
         pill.textContent = 'AUTH FAILED';
         setPillTone(pill, 'red');
-        demoBtn.textContent = 'START DEMO';
         break;
       default:
         dot.style.color = 'var(--text-muted)';
-        sub.textContent = 'DISCONNECTED — ENTER PASSPHRASE OR START DEMO';
+        sub.textContent = 'DISCONNECTED — ENTER PASSPHRASE AND CLICK CONNECT';
         pill.textContent = 'DISCONNECTED';
         setPillTone(pill, 'off');
-        demoBtn.textContent = 'START DEMO';
         break;
     }
 
@@ -765,7 +748,7 @@
       if (liveActionsState.error) {
         listEl.innerHTML = `<div class="empty-note" style="color: var(--amber)">Actions error: ${escapeHtml(liveActionsState.error)}<br/><br/>Make sure <b>Game Telemetry Actions</b> is enabled in Star Citizen Options.</div>`;
       } else if (actions.length === 0) {
-        listEl.innerHTML = '<div class="empty-note">No actions loaded yet. Connect to Star Citizen (with <b>Game Telemetry Actions = Yes</b>) or click <b>START DEMO</b> on the Overview &amp; Setup tab.</div>';
+        listEl.innerHTML = '<div class="empty-note">No actions loaded yet. Connect to Star Citizen (with <b>Game Telemetry Actions = Yes</b>) on the Overview &amp; Setup tab.</div>';
       } else {
         listEl.innerHTML = '<div class="empty-note">No actions match your current search/filter.</div>';
       }
@@ -1299,8 +1282,7 @@
       host: $('scHost').value.trim() || '127.0.0.1',
       port: Number($('scPort').value) || 2942,
       passphrase: $('scPassphrase').value.trim(),
-      uiFpsCap: Number($('uiFpsCap').value) || 15,
-      demoCycleSeconds: Number($('demoCycleSec').value) || 8
+      uiFpsCap: Number($('uiFpsCap').value) || 15
     };
   }
 
@@ -1312,14 +1294,6 @@
   $('btnSaveSettings').addEventListener('click', () => {
     wsSend({ type: 'saveSettings', ...readConnForm() });
     showToast('Bridge settings saved.', 'ok');
-  });
-
-  $('btnToggleDemo').addEventListener('click', () => {
-    if (bridgeStatus.type === 'DEMO') {
-      wsSend({ type: 'disconnect' });
-    } else {
-      wsSend({ type: 'startDemo' });
-    }
   });
 
   $('btnDisconnect').addEventListener('click', () => wsSend({ type: 'disconnect' }));

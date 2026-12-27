@@ -31,8 +31,6 @@
       <button id="btnFuncControls" class="func-btn pill-off" type="button">CONTROLS</button>
     </div>
 
-    <button id="btnCycleModes" class="hdr-btn pill pill-off hidden" type="button">CYCLE MODES</button>
-    <button id="btnDemo" class="hdr-btn amber" type="button">DEMO</button>
     <button id="btnConnect" class="hdr-btn" type="button">CONNECT</button>
     <button id="btnFullscreen" class="hdr-btn" type="button" title="Toggle Fullscreen">FULL</button>
   </header>
@@ -685,8 +683,6 @@
         <div id="tvControlsFeedback" class="ctrl-feedback">TAP TO TRIGGER • LONG-PRESS [HOLD] ACTIONS • WIPE VISOR ALWAYS PINNED</div>
       </div>
 
-      <div id="demoScenarioBar" class="panel-box demo-bar hidden"></div>
-
       <div class="ctrl-scroll">
         <div id="controlsGridContainer"></div>
       </div>
@@ -721,15 +717,9 @@
         <label for="inputPassphrase">Game Telemetry Passphrase</label>
         <input id="inputPassphrase" type="password" autocomplete="off" placeholder="Paste passphrase from SC Options > Comms" />
       </div>
-      <div class="modal-field-row equal">
-        <div class="field-group">
-          <label for="inputFpsCap">UI FPS Cap (5–30)</label>
-          <input id="inputFpsCap" type="number" min="5" max="30" value="15" />
-        </div>
-        <div class="field-group">
-          <label for="inputCycleSec">Cycle Modes Interval (s)</label>
-          <input id="inputCycleSec" type="number" min="2" max="120" value="8" />
-        </div>
+      <div class="field-group">
+        <label for="inputFpsCap">UI FPS Cap (5–30)</label>
+        <input id="inputFpsCap" type="number" min="5" max="30" value="15" />
       </div>
       <div id="modalError" class="modal-error hidden"></div>
       <div class="modal-actions">

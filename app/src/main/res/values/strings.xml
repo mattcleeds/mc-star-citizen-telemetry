@@ -7,7 +7,6 @@
     <string name="ctrl_emotes">EMOTES</string>
     <string name="ctrl_all">ALL</string>
     <string name="btn_connect">CONNECT</string>
-    <string name="btn_demo">DEMO</string>
     <string name="btn_disconnect">DISCONNECT</string>
     <string name="btn_refresh">REFRESH</string>
 </resources>

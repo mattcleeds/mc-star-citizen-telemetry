@@ -76,8 +76,6 @@ class MainActivity : AppCompatActivity() {
     private var functionMode = AppFunctionMode.MFD
     private var controlsSubPage = ControlsSubPage.MAIN
     private var onFootCombatActive = false
-    private var cycleModesEnabled = false
-    private var cycleModeIndex = 0
     private var lastActionsState = ActionsState()
     private var lastSituational: SituationalSnapshot = SituationalContextResolver.resolve(null, false)
 
@@ -107,21 +105,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val cycleModesTick = object : Runnable {
-        override fun run() {
-            if (!cycleModesEnabled || TelemetryRepository.status.value !is ConnectionStatus.DemoMode) {
-                return
-            }
-            cycleModeIndex = (cycleModeIndex + 1) % DEMO_CYCLE_SEQUENCE.size
-            val nextAction = DEMO_CYCLE_SEQUENCE[cycleModeIndex]
-            if (nextAction != "demo_gunfire_pulse") {
-                onFootCombatActive = false
-            }
-            TelemetryRepository.triggerAction(nextAction, null)
-            scheduleNextCycleTick()
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -146,14 +129,11 @@ class MainActivity : AppCompatActivity() {
             ?.let { runCatching { ControlsSubPage.valueOf(it) }.getOrNull() }
             ?: ControlsSubPage.MAIN
         onFootCombatActive = savedInstanceState?.getBoolean(KEY_ON_FOOT_COMBAT, false) ?: false
-        cycleModesEnabled = savedInstanceState?.getBoolean(KEY_CYCLE_MODES, false) ?: false
-        cycleModeIndex = savedInstanceState?.getInt(KEY_CYCLE_INDEX, 0) ?: 0
 
         setupHeaderButtons()
         setupControlsPanel()
         setupCompactShieldViews()
         refreshCustomControlsLayout(force = true)
-        updateCycleModesButton()
         applyFunctionMode(functionMode, persist = false)
         selectControlsSubPage(controlsSubPage)
         applyImmersiveMode()
@@ -172,8 +152,6 @@ class MainActivity : AppCompatActivity() {
         outState.putString(KEY_FUNCTION_MODE, functionMode.name)
         outState.putString(KEY_CONTROLS_SUBPAGE, controlsSubPage.name)
         outState.putBoolean(KEY_ON_FOOT_COMBAT, onFootCombatActive)
-        outState.putBoolean(KEY_CYCLE_MODES, cycleModesEnabled)
-        outState.putInt(KEY_CYCLE_INDEX, cycleModeIndex)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -188,9 +166,6 @@ class MainActivity : AppCompatActivity() {
         notifyBridgeOnLaunch()
         uiHandler.removeCallbacks(refreshTick)
         uiHandler.post(refreshTick)
-        if (cycleModesEnabled && TelemetryRepository.status.value is ConnectionStatus.DemoMode) {
-            scheduleNextCycleTick()
-        }
     }
 
     /**
@@ -266,7 +241,6 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         uiHandler.removeCallbacks(refreshTick)
-        uiHandler.removeCallbacks(cycleModesTick)
         statusJobs.forEach { it.cancel() }
         statusJobs.clear()
     }
@@ -286,43 +260,7 @@ class MainActivity : AppCompatActivity() {
     private fun setupHeaderButtons() {
         binding.btnFuncMfd.setOnClickListener { applyFunctionMode(AppFunctionMode.MFD, persist = true) }
         binding.btnFuncControls.setOnClickListener { applyFunctionMode(AppFunctionMode.CONTROLS, persist = true) }
-        binding.btnCycleModes.setOnClickListener {
-            if (TelemetryRepository.status.value !is ConnectionStatus.DemoMode) return@setOnClickListener
-            cycleModesEnabled = !cycleModesEnabled
-            updateCycleModesButton()
-            uiHandler.removeCallbacks(cycleModesTick)
-            if (cycleModesEnabled) {
-                scheduleNextCycleTick()
-            }
-        }
-        binding.btnDemo.setOnClickListener {
-            if (TelemetryRepository.status.value is ConnectionStatus.DemoMode) {
-                setCycleModesStopped()
-                TelemetryRepository.disconnect()
-            } else {
-                cycleModeIndex = 0
-                TelemetryRepository.startDemo()
-            }
-        }
         binding.btnConnect.setOnClickListener { showConnectionDialog() }
-    }
-
-    private fun scheduleNextCycleTick() {
-        uiHandler.removeCallbacks(cycleModesTick)
-        val intervalMs = config.demoCycleSeconds
-            .coerceIn(ConnectionConfig.MIN_DEMO_CYCLE_SECONDS, ConnectionConfig.MAX_DEMO_CYCLE_SECONDS) * 1000L
-        uiHandler.postDelayed(cycleModesTick, intervalMs)
-    }
-
-    private fun setCycleModesStopped() {
-        cycleModesEnabled = false
-        uiHandler.removeCallbacks(cycleModesTick)
-        updateCycleModesButton()
-    }
-
-    private fun updateCycleModesButton() {
-        binding.btnCycleModes.text = "CYCLE MODES"
-        setPillStyle(binding.btnCycleModes, if (cycleModesEnabled) PillTone.GREEN else PillTone.OFF)
     }
 
     private fun setupControlsPanel() {
@@ -334,9 +272,6 @@ class MainActivity : AppCompatActivity() {
         ctrl.btnOnFootCombatToggle.setOnClickListener {
             onFootCombatActive = !onFootCombatActive
             updateControlsView(forceRebuild = true)
-        }
-        DeckBuilder.populateDemoScenarioBar(this, ctrl.demoScenarioBar) { actionName, holdMs ->
-            TelemetryRepository.triggerAction(actionName, holdMs)
         }
     }
 
@@ -408,26 +343,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderConnectionStatus(status: ConnectionStatus) {
-        val isDemo = status is ConnectionStatus.DemoMode
-        binding.viewControls.demoScenarioBar.visibility = if (isDemo) View.VISIBLE else View.GONE
-        binding.btnCycleModes.visibility = if (isDemo) View.VISIBLE else View.GONE
-        if (!isDemo && cycleModesEnabled) {
-            setCycleModesStopped()
-        } else if (isDemo) {
-            updateCycleModesButton()
-        }
-
         when (status) {
             is ConnectionStatus.Disconnected -> {
                 binding.tvStatusDot.setTextColor(colorTextMuted)
-                binding.tvConnectionStatus.text = "DISCONNECTED — TAP CONNECT OR DEMO"
-                binding.btnDemo.text = getString(R.string.btn_demo)
+                binding.tvConnectionStatus.text = "DISCONNECTED — TAP CONNECT"
                 binding.btnConnect.text = getString(R.string.btn_connect)
             }
             is ConnectionStatus.Connecting -> {
                 binding.tvStatusDot.setTextColor(colorAmber)
                 binding.tvConnectionStatus.text = "CONNECTING TO ${status.endpoint}..."
-                binding.btnDemo.text = getString(R.string.btn_demo)
                 binding.btnConnect.text = "SETUP"
             }
             is ConnectionStatus.Connected -> {
@@ -438,14 +362,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     "LIVE STAR CITIZEN TELEMETRY • LAN WIFI CONNECTION"
                 }
-                binding.btnDemo.text = getString(R.string.btn_demo)
                 binding.btnConnect.text = "LINK"
-            }
-            is ConnectionStatus.DemoMode -> {
-                binding.tvStatusDot.setTextColor(colorAmber)
-                binding.tvConnectionStatus.text = "SIMULATED DEMO STREAM (20 Hz)"
-                binding.btnDemo.text = "STOP"
-                binding.btnConnect.text = getString(R.string.btn_connect)
             }
             is ConnectionStatus.AuthFailed -> {
                 binding.tvStatusDot.setTextColor(colorRed)
@@ -1971,9 +1888,9 @@ class MainActivity : AppCompatActivity() {
             )
             val emptyMsg = when (controlsSubPage) {
                 ControlsSubPage.EMOTES ->
-                    "No emotes reported by Star Citizen yet.\n\nTap DEMO to preview character emotes, or CONNECT with 'Game Telemetry Actions' enabled."
+                    "No emotes reported by Star Citizen yet.\n\nTap CONNECT with 'Game Telemetry Actions' enabled in Star Citizen Options."
                 else ->
-                    "No actions loaded yet.\n\nTap DEMO to try interactive situational controls, or CONNECT to Star Citizen with 'Game Telemetry Actions' enabled."
+                    "No actions loaded yet.\n\nTap CONNECT to Star Citizen with 'Game Telemetry Actions' enabled in Star Citizen Options."
             }
             DeckBuilder.populateCategorizedGrid(
                 context = this,
@@ -1994,14 +1911,12 @@ class MainActivity : AppCompatActivity() {
         val etPort = view.findViewById<EditText>(R.id.etPort)
         val etPass = view.findViewById<EditText>(R.id.etPassphrase)
         val etFps = view.findViewById<EditText>(R.id.etFpsCap)
-        val etCycleSec = view.findViewById<EditText>(R.id.etDemoCycleSec)
         val tvErr = view.findViewById<TextView>(R.id.tvDialogError)
 
         etHost.setText(config.host)
         etPort.setText(config.port.toString())
         etPass.setText(config.passphrase)
         etFps.setText(config.uiFpsCap.toString())
-        etCycleSec.setText(config.demoCycleSeconds.toString())
 
         view.findViewById<View>(R.id.btnPresetUsb).setOnClickListener {
             etHost.setText("127.0.0.1")
@@ -2015,11 +1930,10 @@ class MainActivity : AppCompatActivity() {
             etPort.setText("2942")
         }
 
-        val inDemoMode = TelemetryRepository.status.value is ConnectionStatus.DemoMode
         val dialog = AlertDialog.Builder(this)
             .setView(view)
             .setPositiveButton("CONNECT", null)
-            .setNeutralButton(if (inDemoMode) "SAVE SETTINGS" else "DISCONNECT", null)
+            .setNeutralButton("DISCONNECT", null)
             .setNegativeButton("CANCEL", null)
             .create()
 
@@ -2028,7 +1942,6 @@ class MainActivity : AppCompatActivity() {
                 val host = etHost.text.toString().trim()
                 val port = etPort.text.toString().trim().toIntOrNull()
                 val fps = etFps.text.toString().trim().toIntOrNull() ?: ConnectionConfig.DEFAULT_UI_FPS
-                val cycleSec = etCycleSec.text.toString().trim().toIntOrNull()
                 val passRes = ConnectionConfig.validatePassphrase(etPass.text.toString())
 
                 return when {
@@ -2039,11 +1952,6 @@ class MainActivity : AppCompatActivity() {
                     }
                     port == null || port !in 1024..65535 -> {
                         tvErr.text = "Port must be between 1024 and 65535 (default 2942)."
-                        tvErr.visibility = View.VISIBLE
-                        null
-                    }
-                    cycleSec == null || cycleSec !in ConnectionConfig.MIN_DEMO_CYCLE_SECONDS..ConnectionConfig.MAX_DEMO_CYCLE_SECONDS -> {
-                        tvErr.text = "Cycle Modes interval must be between ${ConnectionConfig.MIN_DEMO_CYCLE_SECONDS} and ${ConnectionConfig.MAX_DEMO_CYCLE_SECONDS} seconds."
                         tvErr.visibility = View.VISIBLE
                         null
                     }
@@ -2058,7 +1966,6 @@ class MainActivity : AppCompatActivity() {
                         passphrase = passRes.getOrDefault(""),
                         uiFpsCap = fps.coerceIn(5, 30),
                         functionMode = functionMode,
-                        demoCycleSeconds = cycleSec,
                         hasSavedConnection = markConnected || config.hasSavedConnection
                     )
                 }
@@ -2068,23 +1975,13 @@ class MainActivity : AppCompatActivity() {
                 val updated = readValidatedConfig(markConnected = true) ?: return@setOnClickListener
                 config = updated
                 ConnectionConfig.save(this, updated)
-                setCycleModesStopped()
                 TelemetryRepository.connect(updated)
                 dialog.dismiss()
             }
 
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                if (inDemoMode) {
-                    val updated = readValidatedConfig(markConnected = false) ?: return@setOnClickListener
-                    config = updated
-                    ConnectionConfig.save(this, updated)
-                    if (cycleModesEnabled) scheduleNextCycleTick()
-                    dialog.dismiss()
-                } else {
-                    setCycleModesStopped()
-                    TelemetryRepository.disconnect()
-                    dialog.dismiss()
-                }
+                TelemetryRepository.disconnect()
+                dialog.dismiss()
             }
         }
         dialog.show()
@@ -2158,25 +2055,7 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_FUNCTION_MODE = "function_mode"
         private const val KEY_CONTROLS_SUBPAGE = "controls_subpage"
         private const val KEY_ON_FOOT_COMBAT = "on_foot_combat"
-        private const val KEY_CYCLE_MODES = "cycle_modes"
-        private const val KEY_CYCLE_INDEX = "cycle_index"
         private const val BRIDGE_WEB_PORT = 8080
         private const val BRIDGE_HELLO_DEBOUNCE_MS = 10_000L
-
-        private val DEMO_CYCLE_SEQUENCE = listOf(
-            "demo_mode_scm",
-            "demo_mode_nav",
-            "demo_mode_missile",
-            "demo_mode_scan",
-            "demo_mode_mining",
-            "demo_mode_salvage",
-            "demo_mode_copilot",
-            "demo_mode_gunner",
-            "demo_mode_ground",
-            "demo_mode_gravlev",
-            "demo_mode_on_foot",
-            "demo_mode_eva",
-            "demo_gunfire_pulse"
-        )
     }
 }

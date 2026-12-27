@@ -159,7 +159,6 @@ object TelemetryFormatters {
             .removePrefix("v_")
             .removePrefix("pc_")
             .removePrefix("emote_")
-            .removePrefix("demo_")
             .removePrefix("ifcs_")
             .replace("toggle_", "")
             .replace("weapon_countermeasure_", "")
