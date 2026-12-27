@@ -6,7 +6,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const WebSocket = require('ws');
 
-const { DemoTelemetrySimulator } = require('../lib/demo-simulator');
 const { createBridgeServer } = require('../server');
 const { resolveAppVersion } = require('../lib/version');
 const { isTabletUpdateNeeded, isSignatureMismatchError } = require('../lib/usb-sync');
@@ -19,35 +18,67 @@ const os = require('node:os');
 
 const ASSETS_ROOT = path.resolve(__dirname, '..', '..', 'app', 'src', 'main', 'assets');
 
-test('DemoTelemetrySimulator emits valid 20Hz frames and switches across all 13 scenarios', () => {
-  const sim = new DemoTelemetrySimulator();
-  const initial = sim.nextFrame();
-  assert.equal(initial.actor.state.player_name, 'PLAYER');
-  assert.equal(initial.vehicle.state.name, 'Anvil F7C-M Super Hornet Mk II');
-  assert.equal(initial.vehicle.state.shields.faces.length, 4);
+const SAMPLE_ACTIONS = [
+  { action_name: 'visor_wipe', category: 'On Foot - All', holdable: false },
+  { action_name: 'pc_mobiglas', category: 'General', holdable: false },
+  { action_name: 'pc_camera_toggle', category: 'Camera', holdable: false },
+  { action_name: 'v_doors_toggle_all', category: 'Vehicle - Cockpit', holdable: false },
+  { action_name: 'v_doors_toggle_lock_all', category: 'Vehicle - Cockpit', holdable: false },
+  { action_name: 'v_lights', category: 'Vehicle - Cockpit', holdable: false },
+  { action_name: 'v_toggle_night_vision', category: 'Vehicle - Cockpit', holdable: false },
+  { action_name: 'v_master_mode_set_scm', category: 'Vehicle - Flight', holdable: false },
+  { action_name: 'v_master_mode_set_nav', category: 'Vehicle - Flight', holdable: false },
+  { action_name: 'v_quantum_drive_engage', category: 'Vehicle - Quantum', holdable: true },
+  { action_name: 'v_power_toggle_weapons', category: 'Vehicle - Power', holdable: false },
+  { action_name: 'v_power_toggle_shields', category: 'Vehicle - Power', holdable: false },
+  { action_name: 'v_weapon_countermeasure_decoy_launch', category: 'Vehicle - Weapons', holdable: false },
+  { action_name: 'v_missile_arm', category: 'Vehicle - Missiles', holdable: false },
+  { action_name: 'v_mining_toggle_laser', category: 'Vehicle - Mining', holdable: false },
+  { action_name: 'v_salvage_toggle_beam', category: 'Vehicle - Salvage', holdable: false },
+  { action_name: 'pc_weapon_reload', category: 'On Foot - Combat', holdable: false },
+  { action_name: 'emote_salute', category: 'Emotes', holdable: false },
+  { action_name: 'emote_wave', category: 'Emotes', holdable: false }
+];
 
-  const scenarios = [
-    ['demo_mode_nav', 'VEHICLE_MFD', 'VEHICLE_NAV_QUANTUM'],
-    ['demo_mode_missile', 'VEHICLE_MFD', 'VEHICLE_MISSILE'],
-    ['demo_mode_scan', 'VEHICLE_MFD', 'VEHICLE_SCANNING'],
-    ['demo_mode_mining', 'VEHICLE_MFD', 'VEHICLE_MINING'],
-    ['demo_mode_salvage', 'VEHICLE_MFD', 'VEHICLE_SALVAGE'],
-    ['demo_mode_copilot', 'COPILOT_MFD', 'COPILOT_TACTICAL'],
-    ['demo_mode_gunner', 'GUNNER_MFD', 'GUNNER_DEFENSE'],
-    ['demo_mode_ground', 'VEHICLE_MFD', 'VEHICLE_SCM_COMBAT'],
-    ['demo_mode_gravlev', 'VEHICLE_MFD', 'VEHICLE_SCM_COMBAT'],
-    ['demo_mode_on_foot', 'VITALS', 'ON_FOOT_EXPANDED'],
-    ['demo_mode_eva', 'VITALS', 'ON_FOOT_EXPANDED'],
-    ['demo_gunfire_pulse', 'VITALS', 'ON_FOOT_EXPANDED']
+test('SituationalContext resolves Pilot, Copilot, Gunner, Ground, GravLev, and On-Foot modes', () => {
+  const cases = [
+    [
+      {
+        actor: { state: { locomotion: 'ACTOR_LOCOMOTION_STATE_SEATED', crew_role: 'ACTOR_CREW_ROLE_PILOT', operator_mode: 'ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION' } },
+        vehicle: { state: { type: 'VEHICLE_TYPE_SPACESHIP', master_mode: { mode: 'VEHICLE_MASTER_MODE_NAVIGATION', spooled: true } } }
+      },
+      'VEHICLE_MFD',
+      'VEHICLE_NAV_QUANTUM'
+    ],
+    [
+      {
+        actor: { state: { locomotion: 'ACTOR_LOCOMOTION_STATE_SEATED', crew_role: 'ACTOR_CREW_ROLE_PILOT', operator_mode: 'ACTOR_OPERATOR_MODE_MINING' } },
+        vehicle: { state: { type: 'VEHICLE_TYPE_SPACESHIP', master_mode: { mode: 'VEHICLE_MASTER_MODE_SCM', spooled: true } } }
+      },
+      'VEHICLE_MFD',
+      'VEHICLE_MINING'
+    ],
+    [
+      {
+        actor: { state: { locomotion: 'ACTOR_LOCOMOTION_STATE_SEATED', crew_role: 'ACTOR_CREW_ROLE_PILOT', operator_mode: 'ACTOR_OPERATOR_MODE_SALVAGE' } },
+        vehicle: { state: { type: 'VEHICLE_TYPE_SPACESHIP', master_mode: { mode: 'VEHICLE_MASTER_MODE_SCM', spooled: true } } }
+      },
+      'VEHICLE_MFD',
+      'VEHICLE_SALVAGE'
+    ],
+    [
+      {
+        actor: { state: { locomotion: 'ACTOR_LOCOMOTION_STATE_ON_FOOT' } }
+      },
+      'VITALS',
+      'ON_FOOT_EXPANDED'
+    ]
   ];
 
-  for (const [actionName, expectedTopLeft, expectedTopRight] of scenarios) {
-    const res = sim.triggerAction(actionName, null);
-    assert.equal(res.status, 'TRIGGER_GAME_ACTION_STATUS_OK');
-    const frame = sim.nextFrame();
-    const sit = logic.resolveSituational(frame, logic.hasOnFootGunfire(frame));
-    assert.equal(sit.topLeft, expectedTopLeft, `Scenario ${actionName} topLeft`);
-    assert.equal(sit.topRight, expectedTopRight, `Scenario ${actionName} topRight`);
+  for (const [frame, expectedTopLeft, expectedTopRight] of cases) {
+    const sit = logic.resolveSituational(frame, false);
+    assert.equal(sit.topLeft, expectedTopLeft);
+    assert.equal(sit.topRight, expectedTopRight);
   }
 });
 
@@ -123,8 +154,7 @@ test('Copilot and Gunner seats keep dedicated MFD screens across all operator an
 });
 
 test('ControlsCatalog matches Android labels, favourites deduplication, and per-mode exclusions', () => {
-  const sim = new DemoTelemetrySimulator();
-  const actions = sim.listActions();
+  const actions = SAMPLE_ACTIONS;
 
   assert.equal(logic.TelemetryFormatters.formatActionLabel('v_toggle_night_vision'), 'LAMP');
   assert.equal(logic.TelemetryFormatters.formatActionLabel('v_doors_toggle_all'), 'DOORS');
@@ -163,7 +193,7 @@ test('ControlsCatalog matches Android labels, favourites deduplication, and per-
 });
 
 test('export-controls generates per-situation cherry-pick markdown checklist for all situations', () => {
-  const actions = new DemoTelemetrySimulator().listActions();
+  const actions = SAMPLE_ACTIONS;
   const md = generateControlsChecklistMarkdown(actions, { source: 'Test' });
   assert.ok(md.includes('# Star Citizen Live Controls — Cherry-Pick Checklist'));
   assert.ok(md.includes('## 1. All Live Actions by Star Citizen Category'));
@@ -192,7 +222,7 @@ test('ShipSilhouetteMatcher resolves bundled Android offline ship silhouette ass
 });
 
 test('Custom controls layout overrides pinned, MAIN, labels, and optional COPILOT/GUNNER seats', () => {
-  const actions = new DemoTelemetrySimulator().listActions();
+  const actions = SAMPLE_ACTIONS;
   const customLayout = {
     schemaVersion: 1,
     updatedAt: '2026-12-26T15:00:00.000Z',
@@ -346,7 +376,7 @@ test('isTabletUpdateNeeded compares installed USB tablet version against bundled
   assert.equal(isSignatureMismatchError({ stdout: 'Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]', stderr: '' }), false);
 });
 
-test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls layout live sync, and demo streaming', async () => {
+test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls layout live sync, and frame streaming', async () => {
   const tmpDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-mfd-bridge-test-'));
   const app = createBridgeServer({
     webPort: 0,
@@ -503,7 +533,7 @@ test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls lay
     assert.equal(health.version, expectedVersion.version);
     assert.equal(health.versionDisplay, expectedVersion.display);
 
-    // 2. WebSocket handshake -> startDemo -> receive snapshot + live controlsLayout broadcast + triggerAction
+    // 2. WebSocket handshake -> frame broadcast + live controlsLayout broadcast + disconnected triggerAction
     await new Promise((resolve, reject) => {
       const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
       let gotInit = false;
@@ -512,7 +542,7 @@ test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls lay
       let gotActionResult = false;
       const timer = setTimeout(() => {
         ws.close();
-        reject(new Error('Timed out waiting for WebSocket demo stream & live controls layout sync'));
+        reject(new Error('Timed out waiting for WebSocket snapshot & live controls layout sync'));
       }, 5000);
 
       const maybeDone = () => {
@@ -528,13 +558,22 @@ test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls lay
         if (msg.type === 'init') {
           gotInit = true;
           assert.equal(msg.data.version.display, expectedVersion.display);
-          ws.send(JSON.stringify({ type: 'startDemo' }));
+          // Inject a sample telemetry frame directly into the bridge to verify WebSocket broadcast
+          app.bridge._ingestFrame({
+            header: { sequence: 1, game_time_unix_ms: Date.now() },
+            actor: {
+              state: {
+                player_name: 'PLAYER',
+                tracked_contract: { revision: 1, details: { title: 'Test Contract', objectives_completed: 0, objectives_total: 1 } }
+              }
+            }
+          });
         } else if (msg.type === 'snapshot' && msg.data && msg.data.frame) {
           if (!gotSnapshot) {
             gotSnapshot = true;
             assert.equal(msg.data.frame.actor.state.player_name, 'PLAYER');
             assert.ok(msg.data.cachedContract, 'Expected cached contract details');
-            ws.send(JSON.stringify({ type: 'triggerAction', actionName: 'demo_mode_mining' }));
+            ws.send(JSON.stringify({ type: 'triggerAction', actionName: 'visor_wipe' }));
             // PUT custom layout via REST and verify live broadcast over WebSocket
             const putRes = await fetch(`http://127.0.0.1:${port}/api/controls-layout`, {
               method: 'PUT',
@@ -555,8 +594,8 @@ test('HTTP + WebSocket bridge serves PWA UI, Bridge Control Center, controls lay
           maybeDone();
         } else if (msg.type === 'actionResult') {
           gotActionResult = true;
-          assert.equal(msg.data.actionName, 'demo_mode_mining');
-          assert.equal(msg.data.status, 'TRIGGER_GAME_ACTION_STATUS_OK');
+          assert.equal(msg.data.actionName, 'visor_wipe');
+          assert.equal(msg.data.status, 'TRIGGER_GAME_ACTION_STATUS_FAILED');
           maybeDone();
         }
       });

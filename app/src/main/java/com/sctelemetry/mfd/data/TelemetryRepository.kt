@@ -41,7 +41,6 @@ object TelemetryRepository {
 
     @Volatile private var streamJob: Job? = null
     @Volatile private var activeClient: TelemetryGrpcClient? = null
-    @Volatile private var demoSimulator: DemoTelemetrySimulator? = null
     @Volatile private var cachedContract: ContractDetails? = null
     @Volatile private var cachedContractRevision: Int = -1
     private val eventLog = ArrayDeque<EventLogEntry>(16)
@@ -124,48 +123,22 @@ object TelemetryRepository {
         }
     }
 
-    fun startDemo() {
-        disconnect()
-        val sim = DemoTelemetrySimulator()
-        demoSimulator = sim
-        _status.value = ConnectionStatus.DemoMode
-        _actions.value = ActionsState(actions = sim.listActions(), loading = false, error = null)
-
-        streamJob = scope.launch {
-            while (isActive) {
-                ingestFrame(sim.nextFrame())
-                delay(50L) // 20 Hz matching Star Citizen default
-            }
-        }
-    }
-
     fun disconnect() {
         streamJob?.cancel()
         streamJob = null
         activeClient?.shutdown()
         activeClient = null
-        demoSimulator = null
         _status.value = ConnectionStatus.Disconnected
         _actions.value = ActionsState()
     }
 
     fun refreshActions() {
-        val sim = demoSimulator
-        if (sim != null) {
-            _actions.value = ActionsState(actions = sim.listActions(), loading = false, error = null)
-            return
-        }
         val client = activeClient ?: return
         scope.launch { refreshActionsInternal(client) }
     }
 
     fun triggerAction(actionName: String, holdMs: Int? = null) {
         scope.launch {
-            val sim = demoSimulator
-            if (sim != null) {
-                _lastActionResult.value = sim.triggerAction(actionName, holdMs)
-                return@launch
-            }
             val client = activeClient
             if (client == null) {
                 _lastActionResult.value = ActionTriggerResult(

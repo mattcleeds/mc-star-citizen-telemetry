@@ -6,7 +6,6 @@
 
 .EXAMPLE
     .\scripts\start-web-bridge.ps1
-    .\scripts\start-web-bridge.ps1 -Port 8080 -Demo
     .\scripts\start-web-bridge.ps1 -Port 8080 -Passphrase "your-sc-passphrase"
 #>
 param(
@@ -14,7 +13,6 @@ param(
     [string]$ScHost = "",
     [int]$ScPort = 0,
     [string]$Passphrase = "",
-    [switch]$Demo,
     [switch]$AlsoConnectUsb
 )
 
@@ -46,6 +44,5 @@ $argsList = @((Join-Path $BridgeDir "server.js"), "--port", "$Port")
 if ($ScHost) { $argsList += @("--sc-host", $ScHost) }
 if ($ScPort -gt 0) { $argsList += @("--sc-port", "$ScPort") }
 if ($Passphrase) { $argsList += @("--passphrase", $Passphrase) }
-if ($Demo) { $argsList += "--demo" }
 
 & $node @argsList

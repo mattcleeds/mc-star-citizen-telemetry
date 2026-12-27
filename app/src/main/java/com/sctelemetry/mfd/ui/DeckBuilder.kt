@@ -11,26 +11,10 @@ import androidx.core.content.ContextCompat
 import com.sctelemetry.mfd.R
 
 /**
- * Dynamically builds the Pinned Quick-Action bar, Demo Scenario switcher,
- * and categorized 4-column landscape touch action grids for Controls mode.
+ * Dynamically builds the Pinned Quick-Action bar and categorized
+ * 4-column landscape touch action grids for Controls mode.
  */
 object DeckBuilder {
-
-    private val DEMO_SCENARIOS = listOf(
-        "SCM" to "demo_mode_scm",
-        "NAV" to "demo_mode_nav",
-        "MISL" to "demo_mode_missile",
-        "SCAN" to "demo_mode_scan",
-        "MINE" to "demo_mode_mining",
-        "SALV" to "demo_mode_salvage",
-        "COPLT" to "demo_mode_copilot",
-        "GUNNR" to "demo_mode_gunner",
-        "ROVER" to "demo_mode_ground",
-        "GRAV" to "demo_mode_gravlev",
-        "FOOT" to "demo_mode_on_foot",
-        "EVA" to "demo_mode_eva",
-        "FIRE!" to "demo_gunfire_pulse"
-    )
 
     fun populatePinnedBar(
         context: Context,
@@ -75,48 +59,6 @@ object DeckBuilder {
                         true
                     }
                 }
-            }
-            container.addView(btn)
-        }
-    }
-
-    fun populateDemoScenarioBar(
-        context: Context,
-        container: LinearLayout,
-        onTrigger: (actionName: String, holdMs: Int?) -> Unit
-    ) {
-        container.removeAllViews()
-        val density = context.resources.displayMetrics.density
-        val amber = ContextCompat.getColor(context, R.color.mfd_amber)
-        val red = ContextCompat.getColor(context, R.color.mfd_red)
-
-        val label = TextView(context).apply {
-            text = "DEMO:"
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setTextColor(amber)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            setPadding((4 * density).toInt(), 0, (6 * density).toInt(), 0)
-        }
-        container.addView(label)
-
-        for ((title, actionName) in DEMO_SCENARIOS) {
-            val isFire = actionName == "demo_gunfire_pulse"
-            val btn = TextView(context).apply {
-                text = title
-                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                setTextColor(if (isFire) red else amber)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-                gravity = Gravity.CENTER
-                background = ContextCompat.getDrawable(
-                    context,
-                    if (isFire) R.drawable.bg_pill_alert else R.drawable.bg_pill_warn
-                )
-                setPadding((6 * density).toInt(), (4 * density).toInt(), (6 * density).toInt(), (4 * density).toInt())
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    val m = (2 * density).toInt()
-                    setMargins(m, 0, m, 0)
-                }
-                setOnClickListener { onTrigger(actionName, null) }
             }
             container.addView(btn)
         }

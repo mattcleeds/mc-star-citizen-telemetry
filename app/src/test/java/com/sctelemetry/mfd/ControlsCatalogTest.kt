@@ -1,6 +1,5 @@
 package com.sctelemetry.mfd
 
-import com.sctelemetry.mfd.data.DemoTelemetrySimulator
 import com.sctelemetry.mfd.ui.ControlsCatalog
 import com.sctelemetry.mfd.ui.ControlsSituation
 import com.sctelemetry.mfd.ui.ControlsSubPage
@@ -16,10 +15,64 @@ import sc.game.telemetry.v1.Api.TriggerableAction
 
 class ControlsCatalogTest {
 
-    private val demoActions = DemoTelemetrySimulator().listActions()
+    private fun act(name: String, category: String, holdable: Boolean = false): TriggerableAction =
+        TriggerableAction.newBuilder()
+            .setActionName(name)
+            .setCategory(category)
+            .setHoldable(holdable)
+            .build()
+
+    private val sampleActions = listOf(
+        act("visor_wipe", "On Foot - All"),
+        act("pc_mobiglas", "General"),
+        act("pc_camera_toggle", "Camera"),
+        act("v_doors_toggle_all", "Vehicle - Cockpit"),
+        act("v_doors_toggle_lock_all", "Vehicle - Cockpit"),
+        act("v_lights", "Vehicle - Cockpit"),
+        act("v_toggle_night_vision", "Vehicle - Cockpit"),
+        act("v_toggle_landing_system", "Vehicle - Flight"),
+        act("v_toggle_vtol", "Vehicle - Flight"),
+        act("v_ifcs_toggle_vector_decoupling", "Vehicle - Flight"),
+        act("v_ifcs_toggle_gforce_safety", "Vehicle - Flight"),
+        act("v_ifcs_reset_gmeter_max", "Vehicle - Flight"),
+        act("v_master_mode_set_scm", "Vehicle - Flight"),
+        act("v_master_mode_set_nav", "Vehicle - Flight"),
+        act("v_master_mode_set_stealth", "Vehicle - Flight"),
+        act("v_quantum_drive_engage", "Vehicle - Quantum", true),
+        act("v_power_toggle_weapons", "Vehicle - Power"),
+        act("v_power_toggle_shields", "Vehicle - Power"),
+        act("v_weapon_countermeasure_decoy_launch", "Vehicle - Weapons"),
+        act("v_weapon_staggered_fire", "Vehicle - Weapons"),
+        act("v_weapon_cycle_gimbal_mode", "Vehicle - Weapons"),
+        act("v_missile_arm", "Vehicle - Missiles"),
+        act("v_missile_cycle", "Vehicle - Missiles"),
+        act("v_missile_salvo_increase", "Vehicle - Missiles"),
+        act("v_scanning_mode", "Vehicle - Scanning"),
+        act("v_invoke_ping", "Vehicle - Scanning"),
+        act("v_mining_toggle_laser", "Vehicle - Mining"),
+        act("v_mining_switch_mode", "Vehicle - Mining"),
+        act("v_mining_module_1", "Vehicle - Mining"),
+        act("v_mining_module_2", "Vehicle - Mining"),
+        act("v_mining_jettison_cargo", "Vehicle - Mining", true),
+        act("v_salvage_toggle_beam", "Vehicle - Salvage"),
+        act("v_salvage_toggle_fracture", "Vehicle - Salvage"),
+        act("v_salvage_toggle_gimbal", "Vehicle - Salvage"),
+        act("v_salvage_cycle_modifiers", "Vehicle - Salvage"),
+        act("pc_weapon_reload", "On Foot - Combat"),
+        act("pc_weapon_firemode", "On Foot - Combat"),
+        act("pc_weapon_underbarrel", "On Foot - Combat"),
+        act("pc_throw_grenade", "On Foot - Combat"),
+        act("pc_holster_weapon", "On Foot - Combat"),
+        act("pc_toggle_prone", "On Foot - Movement"),
+        act("pc_flashlight", "On Foot - All"),
+        act("emote_point", "Emotes"),
+        act("emote_salute", "Emotes"),
+        act("emote_wave", "Emotes"),
+        act("emote_dance", "Emotes")
+    )
 
     private fun mainActionNames(situation: ControlsSituation): Set<String> =
-        ControlsCatalog.buildSections(ControlsSubPage.MAIN, demoActions, situation)
+        ControlsCatalog.buildSections(ControlsSubPage.MAIN, sampleActions, situation)
             .flatMap { it.buttons }
             .map { it.actionName }
             .toSet()
@@ -32,11 +85,11 @@ class ControlsCatalogTest {
             assertEquals(ControlsCatalog.ACTION_WIPE_VISOR, pinnedEmpty.first().actionName)
             assertEquals("WIPE VISOR", pinnedEmpty.first().label)
 
-            val pinnedDemo = ControlsCatalog.resolvePinnedActions(demoActions, sit)
-            assertEquals(ControlsCatalog.ACTION_WIPE_VISOR, pinnedDemo.first().actionName)
+            val pinnedSample = ControlsCatalog.resolvePinnedActions(sampleActions, sit)
+            assertEquals(ControlsCatalog.ACTION_WIPE_VISOR, pinnedSample.first().actionName)
         }
 
-        val scmPinned = ControlsCatalog.resolvePinnedActions(demoActions, ControlsSituation.VEHICLE_SCM_COMBAT)
+        val scmPinned = ControlsCatalog.resolvePinnedActions(sampleActions, ControlsSituation.VEHICLE_SCM_COMBAT)
             .map { it.actionName }
             .toSet()
         assertTrue(scmPinned.contains("v_doors_toggle_lock_all"))
@@ -47,7 +100,7 @@ class ControlsCatalogTest {
     @Test
     fun mainNeverDuplicatesFavouritesAcrossAnySituation() {
         for (sit in ControlsSituation.values()) {
-            val pinned = ControlsCatalog.resolvePinnedActions(demoActions, sit).map { it.actionName }.toSet()
+            val pinned = ControlsCatalog.resolvePinnedActions(sampleActions, sit).map { it.actionName }.toSet()
             val main = mainActionNames(sit)
             val overlap = pinned.intersect(main)
             assertTrue("Expected no duplicates in $sit but found $overlap", overlap.isEmpty())
@@ -148,7 +201,7 @@ class ControlsCatalogTest {
     fun onFootTeamCombatPrioritizesCombatActionsAndTacticalEmotes() {
         val sections = ControlsCatalog.buildSections(
             subPage = ControlsSubPage.MAIN,
-            actions = demoActions,
+            actions = sampleActions,
             situation = ControlsSituation.ON_FOOT_COMBAT
         )
 
@@ -164,7 +217,7 @@ class ControlsCatalogTest {
     fun emotesSubPageIncludesAllEmotesAndExcludesShipActions() {
         val sections = ControlsCatalog.buildSections(
             subPage = ControlsSubPage.EMOTES,
-            actions = demoActions,
+            actions = sampleActions,
             situation = ControlsSituation.VEHICLE_SCM_COMBAT
         )
 
@@ -224,7 +277,7 @@ class ControlsCatalogTest {
         )
 
         val scmPinned = ControlsCatalog.resolvePinnedActions(
-            demoActions,
+            sampleActions,
             ControlsSituation.VEHICLE_SCM_COMBAT,
             customLayout = layout,
             seatRole = SeatRole.PILOT
@@ -234,7 +287,7 @@ class ControlsCatalogTest {
 
         val scmSections = ControlsCatalog.buildSections(
             ControlsSubPage.MAIN,
-            demoActions,
+            sampleActions,
             ControlsSituation.VEHICLE_SCM_COMBAT,
             customLayout = layout,
             seatRole = SeatRole.PILOT
@@ -245,7 +298,7 @@ class ControlsCatalogTest {
 
         // Optional Copilot seat override takes precedence across any operator mode
         val cpPinned = ControlsCatalog.resolvePinnedActions(
-            demoActions,
+            sampleActions,
             ControlsSituation.VEHICLE_NAV,
             customLayout = layout,
             seatRole = SeatRole.COPILOT
@@ -253,7 +306,7 @@ class ControlsCatalogTest {
         assertEquals(listOf("visor_wipe", "v_doors_toggle_lock_all"), cpPinned.map { it.actionName })
         val cpSections = ControlsCatalog.buildSections(
             ControlsSubPage.MAIN,
-            demoActions,
+            sampleActions,
             ControlsSituation.VEHICLE_NAV,
             customLayout = layout,
             seatRole = SeatRole.COPILOT

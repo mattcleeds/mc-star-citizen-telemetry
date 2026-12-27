@@ -155,7 +155,6 @@
         .replace(/^v_/, '')
         .replace(/^pc_/, '')
         .replace(/^emote_/, '')
-        .replace(/^demo_/, '')
         .replace(/^ifcs_/, '')
         .replace(/toggle_/g, '')
         .replace(/weapon_countermeasure_/g, '')
@@ -722,11 +721,11 @@
   }
 
   function buildSections(subPage, actions, situation, customLayout, seatRole) {
-    const realActions = (actions || []).filter((a) => !String(a.action_name || '').startsWith('demo_'));
+    const list = actions || [];
     const labelOverrides = customLayout && customLayout.labels ? customLayout.labels : null;
-    if (subPage === 'EMOTES') return buildEmoteSections(realActions, labelOverrides);
-    if (subPage === 'ALL') return buildAllSections(realActions, labelOverrides);
-    return buildMainSections(realActions, situation, customLayout, seatRole);
+    if (subPage === 'EMOTES') return buildEmoteSections(list, labelOverrides);
+    if (subPage === 'ALL') return buildAllSections(list, labelOverrides);
+    return buildMainSections(list, situation, customLayout, seatRole);
   }
 
   const exported = {

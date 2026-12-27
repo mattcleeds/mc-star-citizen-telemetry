@@ -145,47 +145,19 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:baselineAligned="false"
-        android:orientation="horizontal">
-
-        <LinearLayout
-            android:layout_width="0dp"
+        android:orientation="vertical">
+        <TextView style="@style/MfdMetricLabel" android:text="UI REFRESH CAP (FPS)" />
+        <EditText
+            android:id="@+id/etFpsCap"
+            android:layout_width="110dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
-            <TextView style="@style/MfdMetricLabel" android:text="UI REFRESH CAP (FPS)" />
-            <EditText
-                android:id="@+id/etFpsCap"
-                android:layout_width="110dp"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:hint="15"
-                android:inputType="number"
-                android:singleLine="true"
-                android:textColor="@color/mfd_text_primary"
-                android:textColorHint="@color/mfd_text_muted"
-                android:textSize="14sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
-            <TextView style="@style/MfdMetricLabel" android:text="DEMO CYCLE MODES (SEC)" />
-            <EditText
-                android:id="@+id/etDemoCycleSec"
-                android:layout_width="110dp"
-                android:layout_height="wrap_content"
-                android:fontFamily="monospace"
-                android:hint="8"
-                android:inputType="number"
-                android:singleLine="true"
-                android:textColor="@color/mfd_text_primary"
-                android:textColorHint="@color/mfd_text_muted"
-                android:textSize="14sp" />
-        </LinearLayout>
+            android:fontFamily="monospace"
+            android:hint="15"
+            android:inputType="number"
+            android:singleLine="true"
+            android:textColor="@color/mfd_text_primary"
+            android:textColorHint="@color/mfd_text_muted"
+            android:textSize="14sp" />
     </LinearLayout>
 
     <TextView

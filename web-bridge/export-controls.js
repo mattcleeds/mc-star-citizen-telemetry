@@ -5,7 +5,6 @@ const path = require('path');
 const grpc = require('@grpc/grpc-js');
 const protoLoader = require('@grpc/proto-loader');
 const logic = require('./public/controls-catalog');
-const { DemoTelemetrySimulator } = require('./lib/demo-simulator');
 
 const BRIDGE_DIR = __dirname;
 const REPO_ROOT = path.resolve(BRIDGE_DIR, '..');
@@ -81,7 +80,7 @@ function generateControlsChecklistMarkdown(actions, metadata = {}) {
   lines.push('## How to Cherry-Pick');
   lines.push('1. Under each situation below, check `[x]` for actions you **want displayed** and uncheck `[ ]` for actions you want **hidden**.');
   lines.push('2. Move any action between **Pinned Favourites** and **MAIN Sections** (or rename its bold label if you want a shorter button caption).');
-  lines.push('3. Hand this file (and `live-actions.json`) back and we will update both Android, Web Bridge, and Demo Mode to match your exact selections.');
+  lines.push('3. Hand this file (and `live-actions.json`) back and we will update both Android and Web Bridge to match your exact selections.');
   lines.push('');
 
   // Section 1: Master catalog grouped by Star Citizen's raw category
@@ -241,7 +240,6 @@ function parseCli(argv) {
     else if (a === '--passphrase' && argv[i + 1]) opts.passphrase = argv[++i];
     else if (a === '--out-dir' && argv[i + 1]) opts.outDir = path.resolve(argv[++i]);
     else if (a === '--from-json' && argv[i + 1]) opts.fromJson = path.resolve(argv[++i]);
-    else if (a === '--demo') opts.demo = true;
   }
   return opts;
 }
@@ -251,10 +249,7 @@ async function main() {
   let actions;
   let source;
 
-  if (opts.demo) {
-    actions = new DemoTelemetrySimulator().listActions();
-    source = 'DemoTelemetrySimulator (Simulated)';
-  } else if (opts.fromJson) {
+  if (opts.fromJson) {
     const parsed = JSON.parse(fs.readFileSync(opts.fromJson, 'utf8'));
     actions = Array.isArray(parsed) ? parsed : (parsed.actions || []);
     source = `Saved JSON (${opts.fromJson})`;

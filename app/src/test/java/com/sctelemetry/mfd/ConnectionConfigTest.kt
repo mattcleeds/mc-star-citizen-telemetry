@@ -36,7 +36,6 @@ class ConnectionConfigTest {
     fun toStringNeverLeaksPassphrase() {
         val cfg = ConnectionConfig(host = "192.168.1.50", port = 2942, passphrase = "super-secret-token")
         assertTrue(!cfg.toString().contains("super-secret-token"))
-        assertEquals(ConnectionConfig.DEFAULT_DEMO_CYCLE_SECONDS, cfg.demoCycleSeconds)
     }
 
     @Test

@@ -52,8 +52,6 @@ function parseCliArgs(argv) {
       opts.scPort = Number(argv[++i]);
     } else if (arg === '--passphrase' && argv[i + 1]) {
       opts.passphrase = argv[++i];
-    } else if (arg === '--demo') {
-      opts.demo = true;
     } else if (arg === '--no-auto-connect') {
       opts.noAutoConnect = true;
     }
@@ -67,7 +65,6 @@ function loadConfig(configPath) {
     scPort: 2942,
     passphrase: '',
     hasSavedConnection: false,
-    demoCycleSeconds: 8,
     uiFpsCap: 15
   };
   try {
@@ -238,7 +235,6 @@ function publicConfigView(cfg) {
     scPort: cfg.scPort,
     hasPassphrase: Boolean(cfg.passphrase && cfg.passphrase.trim().length > 0),
     hasSavedConnection: Boolean(cfg.hasSavedConnection),
-    demoCycleSeconds: cfg.demoCycleSeconds,
     uiFpsCap: cfg.uiFpsCap
   };
 }
@@ -845,7 +841,6 @@ function createBridgeServer(options = {}) {
           const passphrase = (msg.passphrase !== undefined && String(msg.passphrase).trim() !== '')
             ? String(msg.passphrase).trim()
             : ((msg.clearPassphrase || !sameEndpoint) ? '' : config.passphrase);
-          const demoCycleSeconds = Math.min(120, Math.max(2, Number(msg.demoCycleSeconds) || config.demoCycleSeconds));
           const uiFpsCap = Math.min(30, Math.max(5, Number(msg.uiFpsCap) || config.uiFpsCap));
 
           config = {
@@ -853,7 +848,6 @@ function createBridgeServer(options = {}) {
             scPort: port,
             passphrase,
             hasSavedConnection: true,
-            demoCycleSeconds,
             uiFpsCap
           };
           saveConfig(configPath, config);
@@ -868,14 +862,12 @@ function createBridgeServer(options = {}) {
           const passphrase = (msg.passphrase !== undefined && String(msg.passphrase).trim() !== '')
             ? String(msg.passphrase).trim()
             : ((msg.clearPassphrase || !sameEndpoint) ? '' : config.passphrase);
-          const demoCycleSeconds = Math.min(120, Math.max(2, Number(msg.demoCycleSeconds) || config.demoCycleSeconds));
           const uiFpsCap = Math.min(30, Math.max(5, Number(msg.uiFpsCap) || config.uiFpsCap));
           config = {
             ...config,
             scHost: host,
             scPort: port,
             passphrase,
-            demoCycleSeconds,
             uiFpsCap
           };
           saveConfig(configPath, config);
@@ -891,9 +883,6 @@ function createBridgeServer(options = {}) {
         }
         case 'disconnect':
           bridge.disconnect();
-          break;
-        case 'startDemo':
-          bridge.startDemo();
           break;
         case 'refreshActions':
           bridge.refreshActions();
@@ -912,9 +901,7 @@ function createBridgeServer(options = {}) {
   function start() {
     return new Promise((resolve) => {
       server.listen(webPort, '0.0.0.0', () => {
-        if (options.demo) {
-          bridge.startDemo();
-        } else if (!options.noAutoConnect && (config.hasSavedConnection || config.passphrase)) {
+        if (!options.noAutoConnect && (config.hasSavedConnection || config.passphrase)) {
           bridge.connect({
             host: config.scHost,
             port: config.scPort,

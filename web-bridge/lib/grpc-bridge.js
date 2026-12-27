@@ -4,7 +4,6 @@ const path = require('path');
 const EventEmitter = require('events');
 const grpc = require('@grpc/grpc-js');
 const protoLoader = require('@grpc/proto-loader');
-const { DemoTelemetrySimulator } = require('./demo-simulator');
 
 function describeGrpcError(err) {
   if (!err) return 'Unknown gRPC error';
@@ -49,9 +48,9 @@ function resolveSeatDetail(frame) {
 
 /**
  * Shared Star Citizen gRPC Telemetry Repository for the PC Web Bridge.
- * Maintains a single gRPC stream (or local DemoTelemetrySimulator) and fans out
- * coalesced snapshots, connection status, actions, and action feedback to any number
- * of connected WebSocket clients (iPads, phones, tablets, desktop browsers).
+ * Maintains a single gRPC stream and fans out coalesced snapshots, connection
+ * status, actions, and action feedback to any number of connected WebSocket clients
+ * (iPads, Android tablets, desktop browsers).
  */
 class TelemetryBridge extends EventEmitter {
   constructor(protoRoot) {
@@ -84,8 +83,6 @@ class TelemetryBridge extends EventEmitter {
     this._activeClient = null;
     this._activeStream = null;
     this._reconnectTimer = null;
-    this._demoTimer = null;
-    this._demoSimulator = null;
     this._connectionToken = 0;
     this._currentConfig = null;
 
@@ -198,30 +195,11 @@ class TelemetryBridge extends EventEmitter {
     });
   }
 
-  startDemo() {
-    this.disconnect();
-    const token = ++this._connectionToken;
-    const sim = new DemoTelemetrySimulator();
-    this._demoSimulator = sim;
-    this._setStatus({ type: 'DEMO' });
-    this._setActions({ actions: sim.listActions(), loading: false, error: null });
-
-    this._ingestFrame(sim.nextFrame());
-    this._demoTimer = setInterval(() => {
-      if (token !== this._connectionToken || !this._demoSimulator) return;
-      this._ingestFrame(this._demoSimulator.nextFrame());
-    }, 50); // 20 Hz matching Star Citizen default
-  }
-
   disconnect() {
     this._connectionToken++;
     if (this._reconnectTimer) {
       clearTimeout(this._reconnectTimer);
       this._reconnectTimer = null;
-    }
-    if (this._demoTimer) {
-      clearInterval(this._demoTimer);
-      this._demoTimer = null;
     }
     if (this._activeStream) {
       try { this._activeStream.cancel(); } catch (_) {}
@@ -231,16 +209,11 @@ class TelemetryBridge extends EventEmitter {
       try { this._activeClient.close(); } catch (_) {}
       this._activeClient = null;
     }
-    this._demoSimulator = null;
     this._setStatus({ type: 'DISCONNECTED' });
     this._setActions({ actions: [], loading: false, error: null });
   }
 
   refreshActions() {
-    if (this._demoSimulator) {
-      this._setActions({ actions: this._demoSimulator.listActions(), loading: false, error: null });
-      return;
-    }
     if (!this._activeClient || !this._currentConfig) return;
     this._refreshActionsInternal(this._activeClient, this._currentConfig.passphrase, this._connectionToken);
   }
@@ -261,12 +234,6 @@ class TelemetryBridge extends EventEmitter {
 
   triggerAction(actionName, holdMs) {
     return new Promise((resolve) => {
-      if (this._demoSimulator) {
-        const res = this._demoSimulator.triggerAction(actionName, holdMs);
-        this.emit('actionResult', res);
-        resolve(res);
-        return;
-      }
       if (!this._activeClient || !this._currentConfig) {
         const res = {
           actionName,

@@ -10,7 +10,6 @@ sealed class ConnectionStatus {
     data object Disconnected : ConnectionStatus()
     data class Connecting(val endpoint: String) : ConnectionStatus()
     data class Connected(val endpoint: String) : ConnectionStatus()
-    data object DemoMode : ConnectionStatus()
     data class AuthFailed(val message: String) : ConnectionStatus()
     data class Reconnecting(val endpoint: String, val reason: String, val retrySeconds: Int) : ConnectionStatus()
     data class Error(val message: String) : ConnectionStatus()

@@ -113,18 +113,6 @@
             android:textSize="10sp" />
     </LinearLayout>
 
-    <!-- Demo Scenario Quick-Switcher Bar (only shown while in Demo Mode) -->
-    <LinearLayout
-        android:id="@+id/demoScenarioBar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="5dp"
-        android:background="@drawable/bg_panel"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:padding="4dp"
-        android:visibility="gone" />
-
     <!-- Scrollable Situational / Emotes / All Controls Grid -->
     <ScrollView
         android:layout_width="match_parent"
