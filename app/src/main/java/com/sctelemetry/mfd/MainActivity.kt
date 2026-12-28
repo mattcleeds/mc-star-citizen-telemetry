@@ -460,8 +460,8 @@ class MainActivity : AppCompatActivity() {
             frame.forceFeedback.gunfire > SituationalContextResolver.GUNFIRE_COMBAT_THRESHOLD
 
         if (functionMode == AppFunctionMode.MFD) {
-            renderFixedPlayerStrip(actor, game)
-            renderTopLeftQuarter(situational, vehicle, weapons, turret, actor, gunfireActive)
+            renderFixedPlayerStrip(actor, game, blinkOn)
+            renderTopLeftQuarter(situational, vehicle, weapons, turret, actor, gunfireActive, blinkOn)
             renderTopRightQuarter(situational, vehicle, weapons, turret, actor, blinkOn)
             renderBottomPanel(snapshot, vehicle, actor, game)
         } else {
@@ -469,13 +469,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun isVitalCritical(ratio: Float): Boolean = ratio <= 0.30f
+
     private fun vitalColor(ratio: Float, normalColor: Int): Int = when {
-        ratio <= 0.30f -> colorRed
+        isVitalCritical(ratio) -> colorRed
         ratio <= 0.50f -> colorAmber
         else -> normalColor
     }
 
-    private fun renderFixedPlayerStrip(actor: ActorFrame?, game: GameFrame?) {
+    private fun renderFixedPlayerStrip(actor: ActorFrame?, game: GameFrame?, blinkOn: Boolean) {
         val mfd = binding.viewMfd
         val vitals = actor?.takeIf { it.hasVitals() }?.vitals
         val aState = actor?.takeIf { it.hasState() }?.state
@@ -487,10 +489,10 @@ class MainActivity : AppCompatActivity() {
             val nut = gaugeRatio(vitals.hunger.current, vitals.hunger.max)
             val bodyTemp = vitals.bodyTemperature.current
 
-            setStripMetric(mfd.ivStripHealth, mfd.tvStripHealth, TelemetryFormatters.formatPercent(hp), vitalColor(hp, colorGreen))
-            setStripMetric(mfd.ivStripO2, mfd.tvStripO2, TelemetryFormatters.formatPercent(o2), vitalColor(o2, colorCyan))
-            setStripMetric(mfd.ivStripHydration, mfd.tvStripHydration, TelemetryFormatters.formatPercent(hyd), vitalColor(hyd, colorCyan))
-            setStripMetric(mfd.ivStripNutrition, mfd.tvStripNutrition, TelemetryFormatters.formatPercent(nut), vitalColor(nut, colorGreen))
+            setStripMetric(mfd.ivStripHealth, mfd.tvStripHealth, TelemetryFormatters.formatPercent(hp), vitalColor(hp, colorGreen), isVitalCritical(hp), blinkOn)
+            setStripMetric(mfd.ivStripO2, mfd.tvStripO2, TelemetryFormatters.formatPercent(o2), vitalColor(o2, colorCyan), isVitalCritical(o2), blinkOn)
+            setStripMetric(mfd.ivStripHydration, mfd.tvStripHydration, TelemetryFormatters.formatPercent(hyd), vitalColor(hyd, colorCyan), isVitalCritical(hyd), blinkOn)
+            setStripMetric(mfd.ivStripNutrition, mfd.tvStripNutrition, TelemetryFormatters.formatPercent(nut), vitalColor(nut, colorGreen), isVitalCritical(nut), blinkOn)
 
             val tempColor = if (bodyTemp < 35f || bodyTemp > 39f) colorAmber else colorGreen
             setStripMetric(mfd.ivStripTemp, mfd.tvStripTemp, String.format(Locale.US, "%.1f°", bodyTemp), tempColor)
@@ -569,7 +571,8 @@ class MainActivity : AppCompatActivity() {
         weapons: WeaponsFrame?,
         turret: TurretFrame?,
         actor: ActorFrame?,
-        gunfireActive: Boolean
+        gunfireActive: Boolean,
+        blinkOn: Boolean
     ) {
         val mfd = binding.viewMfd
         val showVitals = situational.topLeft == TopLeftPanelMode.VITALS
@@ -602,10 +605,10 @@ class MainActivity : AppCompatActivity() {
                 val thirst = gaugeRatio(vitals.thirst.current, vitals.thirst.max)
                 val hunger = gaugeRatio(vitals.hunger.current, vitals.hunger.max)
 
-                mfd.barTlHealth.setGauge("HEALTH", TelemetryFormatters.formatPercent(hp), hp, vitalColor(hp, colorGreen))
-                mfd.barTlOxygen.setGauge("OXYGEN", TelemetryFormatters.formatPercent(o2), o2, vitalColor(o2, colorCyan))
-                mfd.barTlHydration.setGauge("HYDRATION", TelemetryFormatters.formatPercent(thirst), thirst, vitalColor(thirst, colorCyan))
-                mfd.barTlNutrition.setGauge("NUTRITION", TelemetryFormatters.formatPercent(hunger), hunger, vitalColor(hunger, colorGreen))
+                mfd.barTlHealth.setGauge("HEALTH", TelemetryFormatters.formatPercent(hp), hp, vitalColor(hp, colorGreen), isVitalCritical(hp), blinkOn)
+                mfd.barTlOxygen.setGauge("OXYGEN", TelemetryFormatters.formatPercent(o2), o2, vitalColor(o2, colorCyan), isVitalCritical(o2), blinkOn)
+                mfd.barTlHydration.setGauge("HYDRATION", TelemetryFormatters.formatPercent(thirst), thirst, vitalColor(thirst, colorCyan), isVitalCritical(thirst), blinkOn)
+                mfd.barTlNutrition.setGauge("NUTRITION", TelemetryFormatters.formatPercent(hunger), hunger, vitalColor(hunger, colorGreen), isVitalCritical(hunger), blinkOn)
 
                 mfd.pillTlHeartRate.text = "${vitals.heartRate.roundToInt()} BPM"
                 setPillStyle(mfd.pillTlHeartRate, if (vitals.heartRate > 125f) PillTone.AMBER else PillTone.CYAN)
@@ -2000,10 +2003,20 @@ class MainActivity : AppCompatActivity() {
 
     private enum class PillTone { OFF, CYAN, GREEN, AMBER, RED }
 
-    private fun setStripMetric(icon: ImageView, label: TextView, text: String, color: Int) {
+    private fun setStripMetric(
+        icon: ImageView,
+        label: TextView,
+        text: String,
+        color: Int,
+        flashing: Boolean = false,
+        blinkOn: Boolean = true
+    ) {
         icon.setColorFilter(color, PorterDuff.Mode.SRC_IN)
         label.text = text
         label.setTextColor(color)
+        val alpha = if (flashing && !blinkOn) 0.28f else 1.0f
+        icon.alpha = alpha
+        label.alpha = alpha
     }
 
     private fun setPillStyle(view: TextView, tone: PillTone) {
