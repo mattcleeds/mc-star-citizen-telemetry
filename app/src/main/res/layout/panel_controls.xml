@@ -30,17 +30,12 @@
             style="@style/MfdSubTabButton"
             android:text="@string/ctrl_all" />
 
-        <View
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
-
         <!-- On-Foot Team Combat / Weapon Drawn Toggle Pill (visible when on foot/EVA/unknown on MAIN) -->
         <TextView
             android:id="@+id/btnOnFootCombatToggle"
             android:layout_width="wrap_content"
             android:layout_height="32dp"
-            android:layout_marginEnd="6dp"
+            android:layout_marginStart="6dp"
             android:background="@drawable/bg_pill_off"
             android:fontFamily="monospace"
             android:gravity="center"
@@ -53,18 +48,19 @@
             android:visibility="gone" />
 
         <TextView
-            android:id="@+id/tvControlsSituation"
-            android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/bg_pill_on"
+            android:id="@+id/tvControlsFeedback"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
             android:fontFamily="monospace"
-            android:gravity="center"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:text="SHIP • SCM COMBAT"
-            android:textColor="@color/mfd_cyan"
-            android:textSize="10sp"
+            android:gravity="end|center_vertical"
+            android:maxLines="1"
+            android:text=""
+            android:textColor="@color/mfd_text_secondary"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
 
         <TextView
@@ -82,7 +78,7 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Always-Visible Pinned Utility Row (Wipe Visor + High-Value Utilities) -->
+    <!-- Pinned Favourites Bar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -95,22 +91,7 @@
             android:id="@+id/pinnedActionsContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal" />
-
-        <TextView
-            android:id="@+id/tvControlsFeedback"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:ellipsize="end"
-            android:fontFamily="monospace"
-            android:maxLines="1"
-            android:paddingStart="4dp"
-            android:paddingEnd="4dp"
-            android:text="TAP TO TRIGGER • LONG-PRESS [HOLD] ACTIONS • WIPE VISOR ALWAYS PINNED"
-            android:textColor="@color/mfd_text_secondary"
-            android:textSize="10sp" />
+            android:orientation="vertical" />
     </LinearLayout>
 
     <!-- Scrollable Situational / Emotes / All Controls Grid -->

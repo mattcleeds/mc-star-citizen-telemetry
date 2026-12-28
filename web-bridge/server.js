@@ -10,6 +10,30 @@ const { resolveAppVersion } = require('./lib/version');
 const { listUsbDevices, syncControlsToUsb, checkAndUpdateUsbTablets, findTargetApk, restartAdbServer } = require('./lib/usb-sync');
 const { generateQrSvg } = require('./lib/qr-svg');
 const { createUpdateChecker, compareSemver } = require('./lib/update-checker');
+const {
+  resolveBackupsDir,
+  listBackups,
+  saveBackup,
+  saveProfileBackup,
+  saveAllProfilesBackup,
+  readBackupRaw,
+  deleteBackup,
+  openBackupsFolder
+} = require('./lib/controls-backup');
+const {
+  DEFAULT_PROFILE_NAME,
+  DEFAULT_IMPORTANT_ACTIONS,
+  normalizeControlsLayout,
+  loadDefaultControlsLayout,
+  loadProfilesStore,
+  saveProfilesStore,
+  getActiveLayout,
+  buildPublicProfilesPayload,
+  selectProfile,
+  saveProfile,
+  renameProfile,
+  deleteProfile
+} = require('./lib/controls-profiles');
 
 const BRIDGE_DIR = __dirname;
 const REPO_ROOT = path.resolve(BRIDGE_DIR, '..');
@@ -85,59 +109,8 @@ function saveConfig(configPath, cfg) {
   }
 }
 
-function loadControlsLayout(layoutPath) {
-  const empty = { schemaVersion: 1, updatedAt: '', labels: {}, situations: {} };
-  try {
-    if (fs.existsSync(layoutPath)) {
-      const parsed = JSON.parse(fs.readFileSync(layoutPath, 'utf8'));
-      return normalizeControlsLayout(parsed);
-    }
-  } catch (_) {}
-  return empty;
-}
-
-function normalizeControlsLayout(raw) {
-  const out = {
-    schemaVersion: 1,
-    updatedAt: typeof (raw && raw.updatedAt) === 'string' ? raw.updatedAt : '',
-    labels: {},
-    situations: {}
-  };
-  if (raw && raw.labels && typeof raw.labels === 'object') {
-    for (const [k, v] of Object.entries(raw.labels)) {
-      const key = String(k || '').trim();
-      const val = String(v || '').trim();
-      if (key && val) out.labels[key] = val;
-    }
-  }
-  if (raw && raw.situations && typeof raw.situations === 'object') {
-    for (const [sitKey, entry] of Object.entries(raw.situations)) {
-      if (!entry || typeof entry !== 'object') continue;
-      const pinned = Array.isArray(entry.pinned)
-        ? [...new Set(entry.pinned.map((s) => String(s || '').trim()).filter(Boolean))]
-        : [];
-      const sections = Array.isArray(entry.sections)
-        ? entry.sections
-            .filter((s) => s && typeof s === 'object')
-            .map((s) => ({
-              title: String(s.title || 'CONTROLS').trim() || 'CONTROLS',
-              actions: Array.isArray(s.actions)
-                ? [...new Set(s.actions.map((a) => String(a || '').trim()).filter(Boolean))]
-                : []
-            }))
-        : [];
-      out.situations[String(sitKey).trim()] = {
-        enabled: Boolean(entry.enabled),
-        pinned,
-        sections
-      };
-    }
-  }
-  return out;
-}
-
 function saveControlsLayout(layoutPath, layout) {
-  const normalized = normalizeControlsLayout(layout);
+  const normalized = normalizeControlsLayout(layout, DEFAULT_IMPORTANT_ACTIONS);
   normalized.updatedAt = new Date().toISOString();
   fs.mkdirSync(path.dirname(layoutPath), { recursive: true });
   fs.writeFileSync(layoutPath, JSON.stringify(normalized, null, 2), 'utf8');
@@ -242,13 +215,35 @@ function publicConfigView(cfg) {
 function createBridgeServer(options = {}) {
   const webPort = options.webPort !== undefined ? options.webPort : (Number(process.env.PORT) || 8080);
   const dataDir = resolveDataDir(options.dataDir);
+  const backupsDir = resolveBackupsDir(options.backupsDir);
   const configPath = path.join(dataDir, 'config.json');
   const controlsLayoutPath = path.join(dataDir, 'controls-layout.json');
+  const controlsProfilesPath = path.join(dataDir, 'controls-profiles.json');
   const liveActionsCachePath = path.join(dataDir, 'live-actions-cache.json');
 
+  const defaultControlsLayout = loadDefaultControlsLayout(ASSETS_ROOT);
   let config = loadConfig(configPath);
-  let controlsLayout = loadControlsLayout(controlsLayoutPath);
+  const hadProfilesFile = fs.existsSync(controlsProfilesPath);
+  let profilesStore = loadProfilesStore(controlsProfilesPath, controlsLayoutPath, defaultControlsLayout);
+  let controlsLayout = getActiveLayout(profilesStore, defaultControlsLayout);
+  if (!hadProfilesFile && fs.existsSync(controlsProfilesPath)) {
+    // Keep controls-layout.json aligned with the starting DEFAULT profile after migrating legacy layout into "My Controls"
+    fs.mkdirSync(path.dirname(controlsLayoutPath), { recursive: true });
+    fs.writeFileSync(controlsLayoutPath, JSON.stringify(controlsLayout, null, 2), 'utf8');
+  }
   let cachedLiveActions = loadCachedLiveActions(liveActionsCachePath);
+
+  function persistActiveControlsLayout(nextLayout) {
+    controlsLayout = normalizeControlsLayout(nextLayout, defaultControlsLayout.important || DEFAULT_IMPORTANT_ACTIONS);
+    if (!controlsLayout.updatedAt) controlsLayout.updatedAt = new Date().toISOString();
+    fs.mkdirSync(path.dirname(controlsLayoutPath), { recursive: true });
+    fs.writeFileSync(controlsLayoutPath, JSON.stringify(controlsLayout, null, 2), 'utf8');
+    return controlsLayout;
+  }
+
+  function getPublicProfiles() {
+    return buildPublicProfilesPayload(profilesStore, defaultControlsLayout);
+  }
 
   if (options.scHost) config.scHost = options.scHost;
   if (options.scPort) config.scPort = options.scPort;
@@ -529,11 +524,13 @@ function createBridgeServer(options = {}) {
         localUrl: `http://127.0.0.1:${actualPort}`,
         lanEndpoints: buildLanEndpoints(),
         dataDir: localCaller ? dataDir : '',
+        backupsDir: localCaller ? backupsDir : '',
         status: bridge.status,
         config: publicConfigView(config),
         actions: bridge.actionsState,
         cachedLiveActions,
         controlsLayout,
+        controlsProfiles: getPublicProfiles(),
         updateInfo: updateChecker.getCached(),
         usbUpdateState: lastUsbUpdateState,
         clients: wss ? wss.clients.size : 0,
@@ -570,6 +567,226 @@ function createBridgeServer(options = {}) {
         res.end(JSON.stringify({ ok: true, layout: controlsLayout }));
       } catch (err) {
         res.writeHead(400, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+      return;
+    }
+
+    if (pathname === '/api/controls-profiles' && req.method === 'GET') {
+      if (!isLoopbackAddress(req.socket && req.socket.remoteAddress)) {
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'Profiles are only accessible from the local PC.' }));
+        return;
+      }
+      res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(JSON.stringify({ ok: true, ...getPublicProfiles() }));
+      return;
+    }
+
+    if (pathname === '/api/controls-profiles/select' && req.method === 'POST') {
+      if (!isLoopbackAddress(req.socket && req.socket.remoteAddress) || !isSameOriginRequest(req)) {
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'Profile switching is only allowed from the local PC Bridge GUI.' }));
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const result = selectProfile(profilesStore, body && body.name, defaultControlsLayout);
+        if (!result.ok) {
+          res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(result));
+          return;
+        }
+        saveProfilesStore(controlsProfilesPath, profilesStore);
+        persistActiveControlsLayout(result.layout);
+        const pub = getPublicProfiles();
+        broadcast({ type: 'controlsLayout', data: controlsLayout });
+        broadcast({ type: 'controlsProfiles', data: pub });
+        res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, layout: controlsLayout, ...pub }));
+      } catch (err) {
+        res.writeHead(400, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+      return;
+    }
+
+    if (pathname === '/api/controls-profiles/save' && req.method === 'POST') {
+      if (!isLoopbackAddress(req.socket && req.socket.remoteAddress) || !isSameOriginRequest(req)) {
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'Saving profiles is only allowed from the local PC Bridge GUI.' }));
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const result = saveProfile(profilesStore, body && body.name, body && body.layout, {
+          overwrite: Boolean(body && body.overwrite),
+          fallbackImportant: defaultControlsLayout.important || DEFAULT_IMPORTANT_ACTIONS
+        });
+        if (!result.ok) {
+          res.writeHead(result.status || 400, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(result));
+          return;
+        }
+        saveProfilesStore(controlsProfilesPath, profilesStore);
+        persistActiveControlsLayout(result.layout);
+        const pub = getPublicProfiles();
+        broadcast({ type: 'controlsLayout', data: controlsLayout });
+        broadcast({ type: 'controlsProfiles', data: pub });
+        res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, layout: controlsLayout, ...pub }));
+      } catch (err) {
+        res.writeHead(400, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+      return;
+    }
+
+    if (pathname === '/api/controls-profiles/rename' && req.method === 'POST') {
+      if (!isLoopbackAddress(req.socket && req.socket.remoteAddress) || !isSameOriginRequest(req)) {
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'Renaming profiles is only allowed from the local PC Bridge GUI.' }));
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const result = renameProfile(profilesStore, body && body.oldName, body && body.newName);
+        if (!result.ok) {
+          res.writeHead(result.status || 400, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify(result));
+          return;
+        }
+        saveProfilesStore(controlsProfilesPath, profilesStore);
+        const pub = getPublicProfiles();
+        broadcast({ type: 'controlsProfiles', data: pub });
+        res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, ...result, ...pub }));
+      } catch (err) {
+        res.writeHead(400, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+      return;
+    }
+
+    if (pathname === '/api/controls-profiles' && req.method === 'DELETE') {
+      if (!isLoopbackAddress(req.socket && req.socket.remoteAddress) || !isSameOriginRequest(req)) {
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'Deleting profiles is only allowed from the local PC Bridge GUI.' }));
+        return;
+      }
+      const name = reqUrl.searchParams.get('name') || '';
+      const result = deleteProfile(profilesStore, name, defaultControlsLayout);
+      if (!result.ok) {
+        res.writeHead(result.status || 400, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify(result));
+        return;
+      }
+      saveProfilesStore(controlsProfilesPath, profilesStore);
+      persistActiveControlsLayout(result.layout);
+      const pub = getPublicProfiles();
+      broadcast({ type: 'controlsLayout', data: controlsLayout });
+      broadcast({ type: 'controlsProfiles', data: pub });
+      res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: true, deletedName: result.deletedName, layout: controlsLayout, ...pub }));
+      return;
+    }
+
+    if (pathname === '/api/controls-backups' && req.method === 'GET') {
+      if (!isLoopbackAddress(req.socket && req.socket.remoteAddress)) {
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'Backups are only accessible from the local PC.' }));
+        return;
+      }
+      try {
+        const backups = listBackups(backupsDir);
+        res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+        res.end(JSON.stringify({ ok: true, backupsDir, backups }));
+      } catch (err) {
+        res.writeHead(500, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+      return;
+    }
+
+    if (pathname === '/api/controls-backups' && req.method === 'POST') {
+      if (!isLoopbackAddress(req.socket && req.socket.remoteAddress) || !isSameOriginRequest(req)) {
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'Creating backups is only allowed from the local PC Bridge GUI.' }));
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const mode = (body && body.mode === 'all') ? 'all' : 'single';
+        const label = body && typeof body.label === 'string' ? body.label : '';
+        let saved;
+        if (mode === 'all') {
+          saved = saveAllProfilesBackup(backupsDir, profilesStore.profiles, label);
+        } else {
+          const layout = (body && body.layout && typeof body.layout === 'object' && !Array.isArray(body.layout))
+            ? body.layout
+            : controlsLayout;
+          const profileName = (body && typeof body.profileName === 'string' && body.profileName.trim())
+            ? body.profileName.trim()
+            : (profilesStore.activeProfile || DEFAULT_PROFILE_NAME);
+          saved = saveProfileBackup(backupsDir, profileName, layout, label);
+        }
+        res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, ...saved }));
+      } catch (err) {
+        res.writeHead(400, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+      return;
+    }
+
+    if (pathname === '/api/controls-backups/read' && req.method === 'GET') {
+      if (!isLoopbackAddress(req.socket && req.socket.remoteAddress)) {
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'Reading backups is only allowed from the local PC.' }));
+        return;
+      }
+      const name = reqUrl.searchParams.get('name') || '';
+      const found = readBackupRaw(backupsDir, name);
+      if (!found) {
+        res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'Backup file not found.' }));
+        return;
+      }
+      res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(JSON.stringify({ ok: true, filename: found.filename, rawText: found.rawText }));
+      return;
+    }
+
+    if (pathname === '/api/controls-backups' && req.method === 'DELETE') {
+      if (!isLoopbackAddress(req.socket && req.socket.remoteAddress) || !isSameOriginRequest(req)) {
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'Deleting backups is only allowed from the local PC Bridge GUI.' }));
+        return;
+      }
+      const name = reqUrl.searchParams.get('name') || '';
+      const deleted = deleteBackup(backupsDir, name);
+      if (!deleted) {
+        res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'Backup file not found.' }));
+        return;
+      }
+      res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: true, filename: name }));
+      return;
+    }
+
+    if (pathname === '/api/controls-backups/open-folder' && req.method === 'POST') {
+      if (!isLoopbackAddress(req.socket && req.socket.remoteAddress) || !isSameOriginRequest(req)) {
+        res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: 'Opening the backups folder is only allowed from the local PC Bridge GUI.' }));
+        return;
+      }
+      try {
+        openBackupsFolder(backupsDir);
+        res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, backupsDir }));
+      } catch (err) {
+        res.writeHead(500, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ ok: false, error: err.message }));
       }
       return;
@@ -733,8 +950,12 @@ function createBridgeServer(options = {}) {
       return;
     }
 
-    // Serve shared offline ship silhouettes directly from Android assets (zero duplication, BOM-stripped)
-    if (pathname === '/assets/ship_silhouette_index.json' || pathname === '/assets/ship_silhouettes.json') {
+    // Serve shared offline ship silhouettes & default controls layout directly from Android assets (zero duplication, BOM-stripped)
+    if (
+      pathname === '/assets/ship_silhouette_index.json' ||
+      pathname === '/assets/ship_silhouettes.json' ||
+      pathname === '/assets/default-controls-layout.json'
+    ) {
       const assetName = path.basename(pathname);
       const assetPath = path.join(ASSETS_ROOT, assetName);
       if (fs.existsSync(assetPath)) {
@@ -858,6 +1079,7 @@ function createBridgeServer(options = {}) {
         actions: bridge.actionsState,
         cachedLiveActions,
         controlsLayout,
+        controlsProfiles: getPublicProfiles(),
         usbUpdateState: lastUsbUpdateState,
         snapshot: bridge.latestSnapshot,
         config: publicConfigView(config)

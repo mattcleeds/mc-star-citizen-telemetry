@@ -1,66 +1,209 @@
 package com.sctelemetry.mfd.ui
 
 import android.content.Context
+import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.sctelemetry.mfd.R
+import sc.game.telemetry.v1.Api.TelemetryStreamResponse
 
 /**
  * Dynamically builds the Pinned Quick-Action bar and categorized
- * 4-column landscape touch action grids for Controls mode.
+ * 8-column landscape touch action grids for Controls mode.
  */
 object DeckBuilder {
+
+    private const val COLUMNS = 8
+    private val COLOR_ON_TEXT = Color.parseColor("#C8FFE4")
+    private val COLOR_IMPORTANT_TEXT = Color.parseColor("#FFE4B3")
+
+    private data class ButtonTag(
+        val spec: ControlButtonSpec,
+        var lastIsOn: Boolean
+    )
+
+    private fun applyButtonAppearance(
+        context: Context,
+        btn: TextView,
+        spec: ControlButtonSpec,
+        isOn: Boolean
+    ) {
+        val bgRes = when {
+            spec.important && isOn -> R.drawable.bg_action_btn_important_on
+            isOn -> R.drawable.bg_action_btn_on
+            spec.important -> R.drawable.bg_action_btn_important
+            else -> R.drawable.bg_action_btn
+        }
+        val textColor = when {
+            isOn -> COLOR_ON_TEXT
+            spec.important -> COLOR_IMPORTANT_TEXT
+            spec.holdable -> ContextCompat.getColor(context, R.color.mfd_amber)
+            else -> ContextCompat.getColor(context, R.color.mfd_text_primary)
+        }
+        btn.background = ContextCompat.getDrawable(context, bgRes)
+        btn.setTextColor(textColor)
+    }
+
+    fun updateButtonStates(
+        context: Context,
+        container: ViewGroup,
+        frame: TelemetryStreamResponse?
+    ) {
+        for (i in 0 until container.childCount) {
+            val child = container.getChildAt(i)
+            val tag = child.tag as? ButtonTag
+            if (child is TextView && tag != null) {
+                val isOn = ControlsCatalog.resolveActionToggleState(tag.spec.actionName, frame) == true
+                if (isOn != tag.lastIsOn) {
+                    tag.lastIsOn = isOn
+                    applyButtonAppearance(context, child, tag.spec, isOn)
+                }
+            } else if (child is ViewGroup) {
+                updateButtonStates(context, child, frame)
+            }
+        }
+    }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private fun bindTouchTrigger(
+        btn: TextView,
+        spec: ControlButtonSpec,
+        onTrigger: (actionName: String, holdMs: Int?) -> Unit,
+        onHoldHint: ((message: String) -> Unit)?
+    ) {
+        if (spec.requireHoldMs > 0) {
+            var fired = false
+            var active = false
+            val fireRunnable = Runnable {
+                if (!active) return@Runnable
+                fired = true
+                active = false
+                btn.isPressed = false
+                btn.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                onTrigger(spec.actionName, null)
+            }
+            btn.setOnTouchListener { v, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        active = true
+                        fired = false
+                        v.isPressed = true
+                        mainHandler.removeCallbacks(fireRunnable)
+                        mainHandler.postDelayed(fireRunnable, spec.requireHoldMs.toLong())
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (active && (event.x < 0f || event.x > v.width || event.y < 0f || event.y > v.height)) {
+                            active = false
+                            v.isPressed = false
+                            mainHandler.removeCallbacks(fireRunnable)
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        val wasActive = active
+                        active = false
+                        v.isPressed = false
+                        mainHandler.removeCallbacks(fireRunnable)
+                        if (wasActive && !fired) {
+                            val secs = if (spec.requireHoldMs % 1000 == 0) {
+                                "${spec.requireHoldMs / 1000}"
+                            } else {
+                                String.format(java.util.Locale.US, "%.1f", spec.requireHoldMs / 1000f)
+                            }
+                            onHoldHint?.invoke("${spec.label}: HOLD ${secs}s TO TRIGGER")
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        active = false
+                        v.isPressed = false
+                        mainHandler.removeCallbacks(fireRunnable)
+                        true
+                    }
+                    else -> false
+                }
+            }
+            return
+        }
+
+        btn.setOnClickListener { onTrigger(spec.actionName, null) }
+        if (spec.holdable) {
+            btn.setOnLongClickListener {
+                onTrigger(spec.actionName, 1500)
+                true
+            }
+        }
+    }
 
     fun populatePinnedBar(
         context: Context,
         container: LinearLayout,
         pinned: List<ControlButtonSpec>,
+        frame: TelemetryStreamResponse? = null,
+        onHoldHint: ((message: String) -> Unit)? = null,
         onTrigger: (actionName: String, holdMs: Int?) -> Unit
     ) {
         container.removeAllViews()
         val density = context.resources.displayMetrics.density
-        val cyan = ContextCompat.getColor(context, R.color.mfd_cyan)
-        val amber = ContextCompat.getColor(context, R.color.mfd_amber)
-        val textPrimary = ContextCompat.getColor(context, R.color.mfd_text_primary)
 
-        for (spec in pinned) {
-            val btn = TextView(context).apply {
-                text = if (spec.holdable) "${spec.label} [H]" else spec.label
-                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                setTextColor(
-                    when {
-                        spec.highlighted -> cyan
-                        spec.holdable -> amber
-                        else -> textPrimary
-                    }
+        var idx = 0
+        while (idx < pinned.size) {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
                 )
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-                gravity = Gravity.CENTER
-                maxLines = 2
-                background = ContextCompat.getDrawable(
-                    context,
-                    if (spec.highlighted) R.drawable.bg_pill_on else R.drawable.bg_action_btn
-                )
-                minHeight = (42 * density).toInt()
-                setPadding((4 * density).toInt(), (5 * density).toInt(), (4 * density).toInt(), (5 * density).toInt())
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    val m = (2 * density).toInt()
-                    setMargins(m, 0, m, 0)
-                }
-                setOnClickListener { onTrigger(spec.actionName, null) }
-                if (spec.holdable) {
-                    setOnLongClickListener {
-                        onTrigger(spec.actionName, 1500)
-                        true
+            }
+
+            for (col in 0 until COLUMNS) {
+                if (idx < pinned.size) {
+                    val spec = pinned[idx++]
+                    val isOn = ControlsCatalog.resolveActionToggleState(spec.actionName, frame) == true
+                    val btn = TextView(context).apply {
+                        text = when {
+                            spec.requireHoldMs > 0 -> "${spec.label} [HOLD]"
+                            spec.holdable -> "${spec.label} [H]"
+                            else -> spec.label
+                        }
+                        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                        gravity = Gravity.CENTER
+                        maxLines = 3
+                        minHeight = (42 * density).toInt()
+                        setPadding((3 * density).toInt(), (4 * density).toInt(), (3 * density).toInt(), (4 * density).toInt())
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                            val m = (2 * density).toInt()
+                            setMargins(m, m, m, m)
+                        }
+                        tag = ButtonTag(spec = spec, lastIsOn = isOn)
+                        applyButtonAppearance(context, this, spec, isOn = isOn)
+                        bindTouchTrigger(this, spec, onTrigger, onHoldHint)
                     }
+                    row.addView(btn)
+                } else {
+                    val spacer = View(context).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply {
+                            val m = (2 * density).toInt()
+                            setMargins(m, m, m, m)
+                        }
+                    }
+                    row.addView(spacer)
                 }
             }
-            container.addView(btn)
+            container.addView(row)
         }
     }
 
@@ -71,6 +214,8 @@ object DeckBuilder {
         loading: Boolean,
         error: String?,
         emptyMessage: String,
+        frame: TelemetryStreamResponse? = null,
+        onHoldHint: ((message: String) -> Unit)? = null,
         onTrigger: (actionName: String, holdMs: Int?) -> Unit
     ) {
         container.removeAllViews()
@@ -94,10 +239,8 @@ object DeckBuilder {
             return
         }
 
-        val columns = 4 // App is locked to landscape
+        val columns = COLUMNS // App is locked to landscape
         val cyan = ContextCompat.getColor(context, R.color.mfd_cyan)
-        val textPrimary = ContextCompat.getColor(context, R.color.mfd_text_primary)
-        val amber = ContextCompat.getColor(context, R.color.mfd_amber)
 
         for (section in sections) {
             val header = TextView(context).apply {
@@ -124,39 +267,33 @@ object DeckBuilder {
                 for (col in 0 until columns) {
                     if (idx < buttons.size) {
                         val spec = buttons[idx++]
-                        val displayText = if (spec.holdable) "${spec.label}\n[HOLD]" else spec.label
+                        val isOn = ControlsCatalog.resolveActionToggleState(spec.actionName, frame) == true
+                        val displayText = if (spec.requireHoldMs > 0 || spec.holdable) "${spec.label}\n[HOLD]" else spec.label
 
                         val btn = TextView(context).apply {
                             text = displayText
                             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                            setTextColor(if (spec.holdable) amber else textPrimary)
-                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
                             gravity = Gravity.CENTER
-                            background = ContextCompat.getDrawable(context, R.drawable.bg_action_btn)
-                            minHeight = (50 * density).toInt()
+                            maxLines = 3
+                            minHeight = (48 * density).toInt()
                             setPadding(
-                                (6 * density).toInt(),
-                                (7 * density).toInt(),
-                                (6 * density).toInt(),
-                                (7 * density).toInt()
+                                (4 * density).toInt(),
+                                (5 * density).toInt(),
+                                (4 * density).toInt(),
+                                (5 * density).toInt()
                             )
                             layoutParams = LinearLayout.LayoutParams(
                                 0,
-                                LinearLayout.LayoutParams.WRAP_CONTENT,
+                                LinearLayout.LayoutParams.MATCH_PARENT,
                                 1f
                             ).apply {
-                                val m = (3 * density).toInt()
+                                val m = (2 * density).toInt()
                                 setMargins(m, m, m, m)
                             }
-                            setOnClickListener {
-                                onTrigger(spec.actionName, null)
-                            }
-                            if (spec.holdable) {
-                                setOnLongClickListener {
-                                    onTrigger(spec.actionName, 1500)
-                                    true
-                                }
-                            }
+                            tag = ButtonTag(spec = spec, lastIsOn = isOn)
+                            applyButtonAppearance(context, this, spec, isOn = isOn)
+                            bindTouchTrigger(this, spec, onTrigger, onHoldHint)
                         }
                         row.addView(btn)
                     } else {

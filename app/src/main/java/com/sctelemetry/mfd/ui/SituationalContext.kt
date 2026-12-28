@@ -87,13 +87,17 @@ object SituationalContextResolver {
 
     fun isSeatedInVehicle(frame: TelemetryStreamResponse?): Boolean {
         if (frame == null) return false
+        val hasVehicleOrTurret = (frame.hasVehicle() && frame.vehicle.hasState()) || frame.hasTurret()
+        // During seat enter/exit animations (and non-vehicle seats like chairs/beds),
+        // Star Citizen reports SEATED with no vehicle/turret attached (and a transient bogus operator_mode).
+        // Keep On-Foot screens active until vehicle/turret telemetry is actually attached.
+        if (!hasVehicleOrTurret) return false
         val actorState = if (frame.hasActor() && frame.actor.hasState()) frame.actor.state else null
-        val hasVehicle = frame.hasVehicle() && frame.vehicle.hasState()
         return when (actorState?.locomotion) {
             ActorLocomotionState.ACTOR_LOCOMOTION_STATE_SEATED -> true
             ActorLocomotionState.ACTOR_LOCOMOTION_STATE_ON_FOOT,
             ActorLocomotionState.ACTOR_LOCOMOTION_STATE_EVA -> false
-            else -> hasVehicle
+            else -> true
         }
     }
 
@@ -125,7 +129,8 @@ object SituationalContextResolver {
         if (!seated) {
             val locoLabel = when (actorState?.locomotion) {
                 ActorLocomotionState.ACTOR_LOCOMOTION_STATE_EVA -> "EVA"
-                ActorLocomotionState.ACTOR_LOCOMOTION_STATE_ON_FOOT -> "ON FOOT"
+                ActorLocomotionState.ACTOR_LOCOMOTION_STATE_ON_FOOT,
+                ActorLocomotionState.ACTOR_LOCOMOTION_STATE_SEATED -> "ON FOOT"
                 else -> "ON FOOT / UNKNOWN"
             }
             val badge = if (onFootCombatActive) "$locoLabel • TEAM COMBAT" else locoLabel

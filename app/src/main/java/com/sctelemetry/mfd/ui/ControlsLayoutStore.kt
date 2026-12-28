@@ -19,6 +19,7 @@ data class CustomControlsLayout(
     val schemaVersion: Int = 1,
     val updatedAt: String = "",
     val labels: Map<String, String> = emptyMap(),
+    val important: List<String>? = null,
     val situations: Map<String, CustomSituationLayout> = emptyMap()
 ) {
     companion object {
@@ -33,6 +34,7 @@ data class CustomControlsLayout(
 object ControlsLayoutStore {
 
     const val LAYOUT_FILENAME = "controls-layout.json"
+    const val DEFAULT_LAYOUT_ASSET = "default-controls-layout.json"
 
     fun parse(jsonText: String): CustomControlsLayout {
         val root = JSONObject(jsonText)
@@ -50,6 +52,22 @@ object ControlsLayoutStore {
                     labels[key] = value
                 }
             }
+        }
+
+        val important: List<String>? = if (root.has("important") && !root.isNull("important")) {
+            val impArr = root.optJSONArray("important")
+            if (impArr != null) {
+                val impList = mutableListOf<String>()
+                for (i in 0 until impArr.length()) {
+                    val name = impArr.optString(i, "").trim()
+                    if (name.isNotEmpty()) impList.add(name)
+                }
+                impList.distinct()
+            } else {
+                null
+            }
+        } else {
+            null
         }
 
         val situations = mutableMapOf<String, CustomSituationLayout>()
@@ -100,6 +118,7 @@ object ControlsLayoutStore {
             schemaVersion = schemaVersion,
             updatedAt = updatedAt,
             labels = labels,
+            important = important,
             situations = situations
         )
     }
@@ -127,10 +146,14 @@ object ControlsLayoutStore {
                 return runCatching { parse(file.readText(Charsets.UTF_8)) }.getOrNull()
             }
         }
-        return runCatching {
-            context.assets.open(LAYOUT_FILENAME).bufferedReader(Charsets.UTF_8).use {
-                parse(it.readText())
-            }
-        }.getOrNull()
+        for (assetName in listOf(LAYOUT_FILENAME, DEFAULT_LAYOUT_ASSET)) {
+            val loaded = runCatching {
+                context.assets.open(assetName).bufferedReader(Charsets.UTF_8).use {
+                    parse(it.readText().removePrefix("\uFEFF"))
+                }
+            }.getOrNull()
+            if (loaded != null) return loaded
+        }
+        return null
     }
 }

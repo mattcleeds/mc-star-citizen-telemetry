@@ -187,12 +187,16 @@
   function isSeatedInVehicle(frame) {
     if (!frame) return false;
     const actorState = frame.actor && frame.actor.state ? frame.actor.state : null;
-    const hasVehicle = Boolean(frame.vehicle && frame.vehicle.state);
+    const hasVehicleOrTurret = Boolean((frame.vehicle && frame.vehicle.state) || frame.turret);
+    // During seat enter/exit animations (and non-vehicle seats like chairs/beds),
+    // Star Citizen reports SEATED with no vehicle/turret attached (and a transient bogus operator_mode).
+    // Keep On-Foot screens active until vehicle/turret telemetry is actually attached.
+    if (!hasVehicleOrTurret) return false;
     switch (actorState && actorState.locomotion) {
       case 'ACTOR_LOCOMOTION_STATE_SEATED': return true;
       case 'ACTOR_LOCOMOTION_STATE_ON_FOOT':
       case 'ACTOR_LOCOMOTION_STATE_EVA': return false;
-      default: return hasVehicle;
+      default: return true;
     }
   }
 
@@ -227,7 +231,7 @@
     if (!seated) {
       let locoLabel = 'ON FOOT / UNKNOWN';
       if (actorState && actorState.locomotion === 'ACTOR_LOCOMOTION_STATE_EVA') locoLabel = 'EVA';
-      else if (actorState && actorState.locomotion === 'ACTOR_LOCOMOTION_STATE_ON_FOOT') locoLabel = 'ON FOOT';
+      else if (actorState && (actorState.locomotion === 'ACTOR_LOCOMOTION_STATE_ON_FOOT' || actorState.locomotion === 'ACTOR_LOCOMOTION_STATE_SEATED')) locoLabel = 'ON FOOT';
       return {
         topLeft: 'VITALS',
         topRight: 'ON_FOOT_EXPANDED',
@@ -464,7 +468,190 @@
     }
   }
 
-  function toSpec(a, labelOverrides) {
+  const DEFAULT_IMPORTANT_ACTIONS = [
+    'v_eject',
+    'v_flightready',
+    'v_atc_request',
+    'v_toggle_landing_system',
+    'v_emergency_exit',
+    'v_self_destruct',
+    'v_jettison_volatile_cargo'
+  ];
+
+  function resolveImportantActionsSet(customLayout) {
+    if (customLayout && Array.isArray(customLayout.important)) {
+      return new Set(customLayout.important.map((s) => String(s || '').trim()).filter(Boolean));
+    }
+    return new Set(DEFAULT_IMPORTANT_ACTIONS);
+  }
+
+  /**
+   * Returns live binary ON/OFF (or UP/DOWN / OPEN/CLOSED / LOCKED/UNLOCKED) state
+   * for toggle actions that report continuous state in telemetry.
+   * Returns:
+   *   true  -> currently ON / active / deployed / open / locked (illuminate button)
+   *   false -> currently OFF / inactive / retracted / closed / unlocked
+   *   null  -> not a binary ON/OFF or UP/DOWN toggle (e.g. cycle, A/B mode switch, momentary, or no telemetry)
+   */
+  function resolveActionToggleState(actionName, frame) {
+    if (!actionName || !frame) return null;
+    const n = lc(actionName);
+    const vehicle = frame.vehicle && frame.vehicle.state ? frame.vehicle.state : null;
+    const fState = vehicle && vehicle.flight && vehicle.flight.state ? vehicle.flight.state : null;
+    const fSet = vehicle && vehicle.flight && vehicle.flight.settings ? vehicle.flight.settings : null;
+    const pwr = vehicle && vehicle.power ? vehicle.power : null;
+    const doors = vehicle && vehicle.doors ? vehicle.doors : null;
+    const wSet = frame.weapons && frame.weapons.settings ? frame.weapons.settings : null;
+    const turret = frame.turret || null;
+
+    switch (n) {
+      // External lights
+      case 'v_lights':
+      case 'v_lights_on':
+        return vehicle ? Boolean(vehicle.lights_enabled) : null;
+
+      // Light amplification / night vision (LAMP)
+      case 'v_light_amplification_toggle':
+      case 'v_light_amplification_on':
+      case 'v_toggle_night_vision':
+        if (!turret && !fSet) return null;
+        return Boolean((turret && turret.light_amplification) || (fSet && fSet.flight_light_amplification));
+
+      // Vehicle doors open/closed & lock/unlock
+      case 'v_toggle_all_doors':
+      case 'v_open_all_doors':
+      case 'v_doors_toggle_all':
+        if (!doors || !doors.open_state || doors.open_state === 'DOOR_OPEN_STATE_UNSPECIFIED') return null;
+        return doors.open_state === 'DOOR_OPEN_STATE_OPENED';
+
+      case 'v_toggle_all_doorlocks':
+      case 'v_lock_all_doors':
+      case 'v_doors_toggle_lock_all':
+        if (!doors || !doors.lock_state || doors.lock_state === 'DOOR_LOCK_STATE_UNSPECIFIED') return null;
+        return doors.lock_state === 'DOOR_LOCK_STATE_LOCKED';
+
+      // Mechanical deployables (UP/DOWN, DEPLOYED/RETRACTED)
+      case 'v_toggle_landing_system':
+      case 'v_deploy_landing_system':
+        if (!fState || !fState.gear || fState.gear === 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_UNSPECIFIED') return null;
+        return fState.gear === 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED';
+
+      case 'v_vtol_toggle':
+      case 'v_vtol_on':
+        if (!fState || !fState.vtol || fState.vtol === 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_UNSPECIFIED') return null;
+        return fState.vtol === 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED';
+
+      case 'v_transform_cycle':
+      case 'v_transform_deploy':
+        if (!fState || !fState.transformation || fState.transformation === 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_UNSPECIFIED') return null;
+        return fState.transformation === 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED';
+
+      // Ship power groups
+      case 'v_power_toggle':
+      case 'v_power_set_on':
+        return pwr ? Boolean(pwr.powerplants) : null;
+
+      case 'v_power_toggle_thrusters':
+      case 'v_power_set_thrusters_on':
+        return pwr ? Boolean(pwr.engines) : null;
+
+      case 'v_power_toggle_weapons':
+      case 'v_power_set_weapons_on':
+        return pwr ? Boolean(pwr.weapons) : null;
+
+      case 'v_power_toggle_shields':
+      case 'v_power_set_shields_on':
+        return pwr ? Boolean(pwr.shield_generators || pwr.shield_emitters) : null;
+
+      // IFCS flight assists (ON/OFF)
+      case 'v_ifcs_toggle_gforce_safety':
+      case 'v_ifcs_gsafe_on':
+        return (fSet && fSet.ifcs_g_safe) ? Boolean(fSet.ifcs_g_safe.active) : null;
+
+      case 'v_ifcs_toggle_esp':
+        return (fSet && fSet.ifcs_esp) ? Boolean(fSet.ifcs_esp.active) : null;
+
+      case 'v_ifcs_vector_decoupling_toggle':
+      case 'v_ifcs_vector_decoupling_on':
+        if (!fSet || !fSet.ifcs_coupled) return null;
+        return Boolean(fSet.ifcs_coupled.enabled && (!fSet.ifcs_core || fSet.ifcs_core.active) && !fSet.ifcs_coupled.active);
+
+      case 'v_ifcs_gravity_compensation_toggle':
+      case 'v_ifcs_gravity_compensation_on':
+        return (fSet && fSet.ifcs_gravity_compensation) ? Boolean(fSet.ifcs_gravity_compensation.active) : null;
+
+      case 'v_ifcs_wind_compensation_toggle':
+      case 'v_ifcs_wind_compensation_on':
+        return (fSet && fSet.ifcs_wind_compensation) ? Boolean(fSet.ifcs_wind_compensation.active) : null;
+
+      case 'v_ifcs_speed_limiter_toggle':
+      case 'v_ifcs_speed_limiter_on':
+        return (fSet && fSet.ifcs_speed_limiter) ? Boolean(fSet.ifcs_speed_limiter.active) : null;
+
+      case 'v_ifcs_proximity_assist_toggle':
+      case 'v_ifcs_proximity_assist_on':
+        if (!fSet || (!fSet.ifcs_proximity_assist && !fSet.ifcs_proximity_assist_landing)) return null;
+        return Boolean((fSet.ifcs_proximity_assist && fSet.ifcs_proximity_assist.active) ||
+          (fSet.ifcs_proximity_assist_landing && fSet.ifcs_proximity_assist_landing.active));
+
+      case 'v_ifcs_stability_toggle':
+      case 'v_ifcs_stability_on':
+        return (fSet && fSet.ifcs_stability) ? Boolean(fSet.ifcs_stability.active) : null;
+
+      case 'v_ifcs_core_toggle':
+      case 'v_ifcs_core_on':
+        return (fSet && fSet.ifcs_core) ? Boolean(fSet.ifcs_core.active) : null;
+
+      case 'v_ifcs_command_toggle':
+      case 'v_ifcs_command_on':
+        return (fSet && fSet.ifcs_command_behaviour) ? Boolean(fSet.ifcs_command_behaviour.active) : null;
+
+      case 'v_ifcs_toggle_cruise_control':
+      case 'v_ifcs_cruise_mode_toggle':
+        return (fSet && fSet.ifcs_cruise_mode) ? Boolean(fSet.ifcs_cruise_mode.active) : null;
+
+      // Advanced HUD (SCM vs NAV)
+      case 'v_flight_advanced_hud_toggle':
+      case 'v_flight_advanced_hud_on':
+        if (!fSet) return null;
+        return (vehicle && vehicle.master_mode && vehicle.master_mode.mode === 'VEHICLE_MASTER_MODE_NAVIGATION')
+          ? Boolean(fSet.advanced_hud_enabled_nav)
+          : Boolean(fSet.advanced_hud_enabled_scm);
+
+      // Weapon binary ON/OFF settings (excludes A/B mode switches like lead/lag and single/combined)
+      case 'v_weapon_staggered_fire_toggle':
+      case 'v_weapon_staggered_fire_on':
+        return wSet ? Boolean(wSet.staggered_fire) : null;
+
+      case 'v_weapon_gimbals_state_toggle':
+      case 'v_weapon_gimbals_state_set_locked':
+        return wSet ? Boolean(wSet.gimbals_locked) : null;
+
+      case 'v_weapon_pip_fade_toggle':
+      case 'v_weapon_pip_fade_on':
+        return wSet ? Boolean(wSet.use_fading_pips) : null;
+
+      case 'v_weapon_pip_prec_line_toggle':
+      case 'v_weapon_pip_prec_line_on':
+        return wSet ? Boolean(wSet.precision_lines) : null;
+
+      case 'v_weapon_ui_scale_toggle':
+      case 'v_weapon_ui_scale_on':
+        return wSet ? Boolean(wSet.magnified_ui) : null;
+
+      default:
+        return null;
+    }
+  }
+
+  const SELF_DESTRUCT_ACTION = 'v_self_destruct';
+  const SELF_DESTRUCT_HOLD_MS = 1500;
+
+  function resolveRequireHoldMs(actionName) {
+    return lc(actionName) === SELF_DESTRUCT_ACTION ? SELF_DESTRUCT_HOLD_MS : 0;
+  }
+
+  function toSpec(a, labelOverrides, importantSet) {
     const custom = labelOverrides && typeof labelOverrides[a.action_name] === 'string' && labelOverrides[a.action_name].trim()
       ? labelOverrides[a.action_name].trim()
       : null;
@@ -472,7 +659,9 @@
       actionName: a.action_name,
       label: custom || TelemetryFormatters.formatActionLabel(a.action_name),
       holdable: Boolean(a.holdable),
-      highlighted: false
+      requireHoldMs: resolveRequireHoldMs(a.action_name),
+      highlighted: false,
+      important: Boolean(importantSet && importantSet.has(a.action_name))
     };
   }
 
@@ -500,6 +689,7 @@
 
   function resolvePinnedActions(actions, situation, customLayout, seatRole) {
     const labelOverrides = customLayout && customLayout.labels ? customLayout.labels : null;
+    const importantSet = resolveImportantActionsSet(customLayout);
     const customSit = getActiveCustomSituation(situation, seatRole, customLayout);
     if (customSit && Array.isArray(customSit.pinned)) {
       const byName = new Map((actions || []).map((a) => [a.action_name, a]));
@@ -517,7 +707,9 @@
           actionName,
           label: customLabel || (isWipe ? 'WIPE VISOR' : TelemetryFormatters.formatActionLabel(actionName)),
           holdable: matched ? Boolean(matched.holdable) : false,
-          highlighted: isWipe
+          requireHoldMs: resolveRequireHoldMs(actionName),
+          highlighted: false,
+          important: importantSet.has(actionName)
         });
       }
       return result;
@@ -537,7 +729,9 @@
           actionName: matched.action_name,
           label: customLabel || fallbackLabel,
           holdable: Boolean(matched.holdable),
-          highlighted: Boolean(opts.highlighted)
+          requireHoldMs: resolveRequireHoldMs(matched.action_name),
+          highlighted: Boolean(opts.highlighted),
+          important: importantSet.has(matched.action_name)
         });
       } else if (fallbackName && !used.has(fallbackName)) {
         used.add(fallbackName);
@@ -548,19 +742,19 @@
           actionName: fallbackName,
           label: customLabel || fallbackLabel,
           holdable: Boolean(opts.holdable),
-          highlighted: Boolean(opts.highlighted)
+          requireHoldMs: resolveRequireHoldMs(fallbackName),
+          highlighted: Boolean(opts.highlighted),
+          important: importantSet.has(fallbackName)
         });
       }
     }
 
-    // 1. Wipe Visor always pinned first
-    addMatch(ACTION_WIPE_VISOR, 'WIPE VISOR', (a) => {
-      const n = lc(a.action_name);
-      return n === ACTION_WIPE_VISOR || (n.includes('visor') && n.includes('wipe'));
-    }, { highlighted: true });
-
     const isOnFoot = situation === 'ON_FOOT_EXPLORE' || situation === 'ON_FOOT_COMBAT';
     if (isOnFoot) {
+      addMatch(null, 'WIPE VISOR', (a) => {
+        const n = lc(a.action_name);
+        return n === ACTION_WIPE_VISOR || (n.includes('visor') && n.includes('wipe'));
+      });
       addMatch(null, 'FLASHLIGHT', (a) => { const n = lc(a.action_name); return n.includes('flashlight') || n.includes('headlamp') || n === 'pc_lights'; });
       addMatch(null, 'HELMET', (a) => lc(a.action_name).includes('helmet'));
       addMatch(null, 'MEDPEN', (a) => { const n = lc(a.action_name); return n.includes('medpen') || n.includes('heal'); });
@@ -582,13 +776,13 @@
     return result;
   }
 
-  function buildEmoteSections(actions, labelOverrides) {
+  function buildEmoteSections(actions, labelOverrides, importantSet) {
     const emotes = actions.filter(isEmoteAction);
     if (emotes.length === 0) return [];
     const tactical = [], social = [], other = [];
     for (const a of emotes) {
       const n = lc(a.action_name);
-      const spec = toSpec(a, labelOverrides);
+      const spec = toSpec(a, labelOverrides, importantSet);
       if (TACTICAL_EMOTE_KEYWORDS.some((k) => n.includes(k))) tactical.push(spec);
       else if (SOCIAL_EMOTE_KEYWORDS.some((k) => n.includes(k))) social.push(spec);
       else other.push(spec);
@@ -600,13 +794,13 @@
     return out;
   }
 
-  function buildAllSections(actions, labelOverrides) {
+  function buildAllSections(actions, labelOverrides, importantSet) {
     if (!actions.length) return [];
     const groups = new Map();
     for (const a of actions) {
       const cat = (a.category || 'GENERAL').trim().toUpperCase() || 'GENERAL';
       if (!groups.has(cat)) groups.set(cat, []);
-      groups.get(cat).push(toSpec(a, labelOverrides));
+      groups.get(cat).push(toSpec(a, labelOverrides, importantSet));
     }
     return [...groups.entries()].map(([title, buttons]) => ({ title, buttons }));
   }
@@ -614,6 +808,7 @@
   function buildMainSections(actions, situation, customLayout, seatRole) {
     if (!actions.length) return [];
     const labelOverrides = customLayout && customLayout.labels ? customLayout.labels : null;
+    const importantSet = resolveImportantActionsSet(customLayout);
     const pinnedNames = new Set(resolvePinnedActions(actions, situation, customLayout, seatRole).map((p) => p.actionName));
     const customSit = getActiveCustomSituation(situation, seatRole, customLayout);
     if (customSit && Array.isArray(customSit.sections)) {
@@ -628,7 +823,7 @@
           const raw = byName.get(name);
           if (!raw) continue;
           placed.add(name);
-          buttons.push(toSpec(raw, labelOverrides));
+          buttons.push(toSpec(raw, labelOverrides, importantSet));
         }
         if (buttons.length) {
           out.push({ title: String(sec.title || 'CONTROLS').toUpperCase(), buttons });
@@ -646,7 +841,7 @@
       const matched = eligible.filter((a) => !placed.has(a.action_name) && predicate(a));
       if (matched.length) {
         matched.forEach((a) => placed.add(a.action_name));
-        sections.push({ title, buttons: matched.map((a) => toSpec(a, labelOverrides)) });
+        sections.push({ title, buttons: matched.map((a) => toSpec(a, labelOverrides, importantSet)) });
       }
     }
 
@@ -723,20 +918,232 @@
   function buildSections(subPage, actions, situation, customLayout, seatRole) {
     const list = actions || [];
     const labelOverrides = customLayout && customLayout.labels ? customLayout.labels : null;
-    if (subPage === 'EMOTES') return buildEmoteSections(list, labelOverrides);
-    if (subPage === 'ALL') return buildAllSections(list, labelOverrides);
+    const importantSet = resolveImportantActionsSet(customLayout);
+    if (subPage === 'EMOTES') return buildEmoteSections(list, labelOverrides, importantSet);
+    if (subPage === 'ALL') return buildAllSections(list, labelOverrides, importantSet);
     return buildMainSections(list, situation, customLayout, seatRole);
+  }
+
+  function findDuplicateActionsInLayout(layout) {
+    const groups = [];
+    if (!layout || typeof layout !== 'object' || !layout.situations || typeof layout.situations !== 'object') {
+      return groups;
+    }
+    for (const [sitId, entry] of Object.entries(layout.situations)) {
+      if (!entry || typeof entry !== 'object') continue;
+      const occurrences = new Map();
+      const record = (rawAction, locLabel) => {
+        if (typeof rawAction !== 'string') return;
+        const action = rawAction.trim();
+        if (!action) return;
+        let locMap = occurrences.get(action);
+        if (!locMap) {
+          locMap = new Map();
+          occurrences.set(action, locMap);
+        }
+        locMap.set(locLabel, (locMap.get(locLabel) || 0) + 1);
+      };
+
+      if (Array.isArray(entry.pinned)) {
+        for (const a of entry.pinned) {
+          record(a, 'PINNED FAVOURITES BAR');
+        }
+      }
+
+      if (Array.isArray(entry.sections)) {
+        const titleCounts = new Map();
+        entry.sections.forEach((sec, idx) => {
+          if (!sec || typeof sec !== 'object' || !Array.isArray(sec.actions)) return;
+          const baseTitle = (typeof sec.title === 'string' && sec.title.trim()) || `SECTION ${idx + 1}`;
+          titleCounts.set(baseTitle, (titleCounts.get(baseTitle) || 0) + 1);
+        });
+        const titleSeen = new Map();
+        entry.sections.forEach((sec, idx) => {
+          if (!sec || typeof sec !== 'object' || !Array.isArray(sec.actions)) return;
+          const baseTitle = (typeof sec.title === 'string' && sec.title.trim()) || `SECTION ${idx + 1}`;
+          const nth = (titleSeen.get(baseTitle) || 0) + 1;
+          titleSeen.set(baseTitle, nth);
+          const displayTitle = titleCounts.get(baseTitle) > 1 ? `${baseTitle} #${nth}` : baseTitle;
+          const locLabel = `Section "${displayTitle}"`;
+          for (const a of sec.actions) {
+            record(a, locLabel);
+          }
+        });
+      }
+
+      const items = [];
+      for (const [action, locMap] of occurrences.entries()) {
+        let total = 0;
+        const locations = [];
+        for (const [locLabel, count] of locMap.entries()) {
+          total += count;
+          locations.push(count > 1 ? `${locLabel} (×${count})` : locLabel);
+        }
+        if (total > 1) {
+          items.push({ action, count: total, locations });
+        }
+      }
+
+      if (items.length > 0) {
+        groups.push({ sitId, items });
+      }
+    }
+    return groups;
+  }
+
+  function parseAndValidateControlsLayoutImport(rawText) {
+    if (typeof rawText !== 'string') {
+      return { ok: false, error: 'File could not be read as text.', layout: null, duplicates: [] };
+    }
+    const cleaned = rawText.replace(/^\uFEFF/, '');
+    if (!cleaned.trim()) {
+      return { ok: false, error: 'File is empty.', layout: null, duplicates: [] };
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch (err) {
+      return { ok: false, error: `Invalid JSON: ${err.message}`, layout: null, duplicates: [] };
+    }
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      Array.isArray(parsed) ||
+      !parsed.situations ||
+      typeof parsed.situations !== 'object' ||
+      Array.isArray(parsed.situations)
+    ) {
+      return { ok: false, error: 'Invalid JSON: JSON must contain a "situations" object.', layout: null, duplicates: [] };
+    }
+    const duplicates = findDuplicateActionsInLayout(parsed);
+    if (duplicates.length > 0) {
+      const totalDupes = duplicates.reduce((sum, g) => sum + g.items.length, 0);
+      return {
+        ok: false,
+        error: `Import blocked: ${totalDupes} duplicate action(s) found within the same situation. Remove the duplicates below and try again.`,
+        layout: null,
+        duplicates
+      };
+    }
+    return { ok: true, error: null, layout: parsed, duplicates: [] };
+  }
+
+  function validateSingleProfileObject(obj) {
+    if (
+      !obj ||
+      typeof obj !== 'object' ||
+      Array.isArray(obj) ||
+      !obj.situations ||
+      typeof obj.situations !== 'object' ||
+      Array.isArray(obj.situations)
+    ) {
+      return { ok: false, error: 'Invalid JSON: JSON must contain a "situations" object.', layout: null, duplicates: [] };
+    }
+    const duplicates = findDuplicateActionsInLayout(obj);
+    if (duplicates.length > 0) {
+      const totalDupes = duplicates.reduce((sum, g) => sum + g.items.length, 0);
+      return {
+        ok: false,
+        error: `Restore blocked: ${totalDupes} duplicate action(s) found within the same situation. Remove the duplicates below and try again.`,
+        layout: null,
+        duplicates
+      };
+    }
+    const cleanLayout = {
+      schemaVersion: 1,
+      updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt : '',
+      labels: (obj.labels && typeof obj.labels === 'object' && !Array.isArray(obj.labels)) ? obj.labels : {},
+      important: Array.isArray(obj.important) ? obj.important : [...DEFAULT_IMPORTANT_ACTIONS],
+      situations: obj.situations
+    };
+    return { ok: true, error: null, layout: cleanLayout, duplicates: [] };
+  }
+
+  function parseAndValidateBackupImport(rawText, fallbackFilename = '') {
+    if (typeof rawText !== 'string') {
+      return { ok: false, kind: 'invalid', error: 'File could not be read as text.', duplicates: [] };
+    }
+    const cleaned = rawText.replace(/^\uFEFF/, '');
+    if (!cleaned.trim()) {
+      return { ok: false, kind: 'invalid', error: 'File is empty.', duplicates: [] };
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch (err) {
+      return { ok: false, kind: 'invalid', error: `Invalid JSON: ${err.message}`, duplicates: [] };
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, kind: 'invalid', error: 'Invalid JSON: JSON root must be an object.', duplicates: [] };
+    }
+
+    // Multi-profile backup file
+    if (
+      parsed.backupType === 'all_profiles' ||
+      (parsed.profiles && typeof parsed.profiles === 'object' && !Array.isArray(parsed.profiles) && !parsed.situations)
+    ) {
+      const profiles = [];
+      for (const [rawName, entry] of Object.entries(parsed.profiles || {})) {
+        const name = String(rawName || '').trim();
+        if (!name) continue;
+        const rawLayout = (entry && entry.layout && typeof entry.layout === 'object') ? entry.layout : entry;
+        const sitCount = (rawLayout && rawLayout.situations && typeof rawLayout.situations === 'object' && !Array.isArray(rawLayout.situations))
+          ? Object.keys(rawLayout.situations).length
+          : 0;
+        const lblCount = (rawLayout && rawLayout.labels && typeof rawLayout.labels === 'object' && !Array.isArray(rawLayout.labels))
+          ? Object.keys(rawLayout.labels).length
+          : 0;
+        const impCount = (rawLayout && Array.isArray(rawLayout.important)) ? rawLayout.important.length : DEFAULT_IMPORTANT_ACTIONS.length;
+        profiles.push({
+          name,
+          rawLayout,
+          summary: { situationCount: sitCount, labelCount: lblCount, importantCount: impCount }
+        });
+      }
+      if (profiles.length === 0) {
+        return { ok: false, kind: 'multi', error: 'Multi-profile backup file contains no profiles.', duplicates: [] };
+      }
+      profiles.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+      return { ok: true, kind: 'multi', error: null, profiles, duplicates: [] };
+    }
+
+    // Single-profile (or legacy controls-layout.json) backup file
+    const single = validateSingleProfileObject(parsed);
+    if (!single.ok) {
+      return { ok: false, kind: 'single', error: single.error, layout: null, duplicates: single.duplicates };
+    }
+    const fallbackName = String(fallbackFilename || '').replace(/\.json$/i, '').trim() || 'Imported Profile';
+    const profileName = (typeof parsed.profileName === 'string' && parsed.profileName.trim())
+      ? parsed.profileName.trim()
+      : fallbackName;
+    return {
+      ok: true,
+      kind: 'single',
+      error: null,
+      profileName,
+      layout: single.layout,
+      duplicates: []
+    };
   }
 
   const exported = {
     TelemetryFormatters,
+    DEFAULT_IMPORTANT_ACTIONS,
+    SELF_DESTRUCT_HOLD_MS,
+    resolveRequireHoldMs,
+    resolveImportantActionsSet,
+    resolveActionToggleState,
     isSeatedInVehicle,
     hasOnFootGunfire,
     resolveSeatRole,
     resolveSituational,
     resolveEffectiveControlsKey,
     resolvePinnedActions,
-    buildSections
+    buildSections,
+    findDuplicateActionsInLayout,
+    parseAndValidateControlsLayoutImport,
+    validateSingleProfileObject,
+    parseAndValidateBackupImport
   };
 
   if (typeof module !== 'undefined' && module.exports) {

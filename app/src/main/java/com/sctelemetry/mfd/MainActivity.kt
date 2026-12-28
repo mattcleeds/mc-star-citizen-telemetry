@@ -97,6 +97,10 @@ class MainActivity : AppCompatActivity() {
     private var colorTextSecondary = 0
     private var colorTextMuted = 0
 
+    private val clearActionFeedbackRunnable = Runnable {
+        binding.viewControls.tvControlsFeedback.text = ""
+    }
+
     private val refreshTick = object : Runnable {
         override fun run() {
             renderLatestSnapshot()
@@ -241,6 +245,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         uiHandler.removeCallbacks(refreshTick)
+        uiHandler.removeCallbacks(clearActionFeedbackRunnable)
         statusJobs.forEach { it.cancel() }
         statusJobs.clear()
     }
@@ -382,20 +387,26 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showControlsFeedbackMessage(message: String, color: Int) {
+        binding.viewControls.tvControlsFeedback.text = message
+        binding.viewControls.tvControlsFeedback.setTextColor(color)
+        uiHandler.removeCallbacks(clearActionFeedbackRunnable)
+        uiHandler.postDelayed(clearActionFeedbackRunnable, 3000L)
+    }
+
     private fun renderActionFeedback(res: ActionTriggerResult) {
-        val label = TelemetryFormatters.formatActionLabel(res.actionName)
+        val label = customControlsLayout?.labels?.get(res.actionName)?.takeIf { it.isNotBlank() }
+            ?: TelemetryFormatters.formatActionLabel(res.actionName)
         val statusTxt = TelemetryFormatters.formatTriggerStatus(res.status)
         val detail = if (res.message.isNotBlank()) " — ${res.message}" else ""
-        binding.viewControls.tvControlsFeedback.text = "$label: $statusTxt$detail"
-        binding.viewControls.tvControlsFeedback.setTextColor(
-            when (res.status) {
-                TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK -> colorGreen
-                TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_RATE_LIMITED,
-                TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_FILTERED,
-                TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_MAP_INACTIVE -> colorAmber
-                else -> colorRed
-            }
-        )
+        val color = when (res.status) {
+            TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_OK -> colorGreen
+            TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_RATE_LIMITED,
+            TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_FILTERED,
+            TriggerGameActionStatus.TRIGGER_GAME_ACTION_STATUS_MAP_INACTIVE -> colorAmber
+            else -> colorRed
+        }
+        showControlsFeedbackMessage("$label: $statusTxt$detail", color)
     }
 
     private fun renderLatestSnapshot() {
@@ -458,6 +469,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun vitalColor(ratio: Float, normalColor: Int): Int = when {
+        ratio <= 0.30f -> colorRed
+        ratio <= 0.50f -> colorAmber
+        else -> normalColor
+    }
+
     private fun renderFixedPlayerStrip(actor: ActorFrame?, game: GameFrame?) {
         val mfd = binding.viewMfd
         val vitals = actor?.takeIf { it.hasVitals() }?.vitals
@@ -470,21 +487,10 @@ class MainActivity : AppCompatActivity() {
             val nut = gaugeRatio(vitals.hunger.current, vitals.hunger.max)
             val bodyTemp = vitals.bodyTemperature.current
 
-            val hpColor = when {
-                hp < 0.35f -> colorRed
-                hp < 0.70f -> colorAmber
-                else -> colorGreen
-            }
-            setStripMetric(mfd.ivStripHealth, mfd.tvStripHealth, TelemetryFormatters.formatPercent(hp), hpColor)
-
-            val o2Color = if (o2 < 0.30f) colorRed else colorCyan
-            setStripMetric(mfd.ivStripO2, mfd.tvStripO2, TelemetryFormatters.formatPercent(o2), o2Color)
-
-            val hydColor = if (hyd < 0.25f) colorAmber else colorCyan
-            setStripMetric(mfd.ivStripHydration, mfd.tvStripHydration, TelemetryFormatters.formatPercent(hyd), hydColor)
-
-            val nutColor = if (nut < 0.25f) colorAmber else colorGreen
-            setStripMetric(mfd.ivStripNutrition, mfd.tvStripNutrition, TelemetryFormatters.formatPercent(nut), nutColor)
+            setStripMetric(mfd.ivStripHealth, mfd.tvStripHealth, TelemetryFormatters.formatPercent(hp), vitalColor(hp, colorGreen))
+            setStripMetric(mfd.ivStripO2, mfd.tvStripO2, TelemetryFormatters.formatPercent(o2), vitalColor(o2, colorCyan))
+            setStripMetric(mfd.ivStripHydration, mfd.tvStripHydration, TelemetryFormatters.formatPercent(hyd), vitalColor(hyd, colorCyan))
+            setStripMetric(mfd.ivStripNutrition, mfd.tvStripNutrition, TelemetryFormatters.formatPercent(nut), vitalColor(nut, colorGreen))
 
             val tempColor = if (bodyTemp < 35f || bodyTemp > 39f) colorAmber else colorGreen
             setStripMetric(mfd.ivStripTemp, mfd.tvStripTemp, String.format(Locale.US, "%.1f°", bodyTemp), tempColor)
@@ -596,10 +602,10 @@ class MainActivity : AppCompatActivity() {
                 val thirst = gaugeRatio(vitals.thirst.current, vitals.thirst.max)
                 val hunger = gaugeRatio(vitals.hunger.current, vitals.hunger.max)
 
-                mfd.barTlHealth.setGauge("HEALTH", TelemetryFormatters.formatPercent(hp), hp, if (hp < 0.35f) colorRed else colorGreen)
-                mfd.barTlOxygen.setGauge("OXYGEN", TelemetryFormatters.formatPercent(o2), o2, if (o2 < 0.25f) colorRed else colorCyan)
-                mfd.barTlHydration.setGauge("HYDRATION", TelemetryFormatters.formatPercent(thirst), thirst, if (thirst < 0.25f) colorAmber else colorCyan)
-                mfd.barTlNutrition.setGauge("NUTRITION", TelemetryFormatters.formatPercent(hunger), hunger, if (hunger < 0.25f) colorAmber else colorGreen)
+                mfd.barTlHealth.setGauge("HEALTH", TelemetryFormatters.formatPercent(hp), hp, vitalColor(hp, colorGreen))
+                mfd.barTlOxygen.setGauge("OXYGEN", TelemetryFormatters.formatPercent(o2), o2, vitalColor(o2, colorCyan))
+                mfd.barTlHydration.setGauge("HYDRATION", TelemetryFormatters.formatPercent(thirst), thirst, vitalColor(thirst, colorCyan))
+                mfd.barTlNutrition.setGauge("NUTRITION", TelemetryFormatters.formatPercent(hunger), hunger, vitalColor(hunger, colorGreen))
 
                 mfd.pillTlHeartRate.text = "${vitals.heartRate.roundToInt()} BPM"
                 setPillStyle(mfd.pillTlHeartRate, if (vitals.heartRate > 125f) PillTone.AMBER else PillTone.CYAN)
@@ -1847,12 +1853,6 @@ class MainActivity : AppCompatActivity() {
         val situational = SituationalContextResolver.resolve(frame, onFootCombatActive)
         lastSituational = situational
 
-        ctrl.tvControlsSituation.text = situational.situationBadge
-        setPillStyle(
-            ctrl.tvControlsSituation,
-            if (situational.controlsSituation == ControlsSituation.ON_FOOT_COMBAT) PillTone.RED else PillTone.CYAN
-        )
-
         val showCombatToggle = situational.isOnFootOrUnknown && controlsSubPage == ControlsSubPage.MAIN
         ctrl.btnOnFootCombatToggle.visibility = if (showCombatToggle) View.VISIBLE else View.GONE
         if (showCombatToggle) {
@@ -1860,7 +1860,7 @@ class MainActivity : AppCompatActivity() {
             setPillStyle(ctrl.btnOnFootCombatToggle, if (onFootCombatActive) PillTone.RED else PillTone.OFF)
         }
 
-        val layoutTag = "${lastLayoutStamp}|${customControlsLayout?.updatedAt.orEmpty()}"
+        val layoutTag = "${lastLayoutStamp}|${customControlsLayout?.updatedAt.orEmpty()}|${customControlsLayout?.important?.joinToString(",").orEmpty()}"
         val actionsTag = "${lastActionsState.loading}|${lastActionsState.error.orEmpty()}|${lastActionsState.actions.size}"
         val pinnedKey = "${situational.controlsSituation}|${situational.seatRole}|$layoutTag|$actionsTag"
         if (rebuild || pinnedKey != lastBuiltPinnedKey) {
@@ -1871,7 +1871,13 @@ class MainActivity : AppCompatActivity() {
                 customLayout = customControlsLayout,
                 seatRole = situational.seatRole
             )
-            DeckBuilder.populatePinnedBar(this, ctrl.pinnedActionsContainer, pinned) { name, holdMs ->
+            DeckBuilder.populatePinnedBar(
+                context = this,
+                container = ctrl.pinnedActionsContainer,
+                pinned = pinned,
+                frame = frame,
+                onHoldHint = { msg -> showControlsFeedbackMessage(msg, colorAmber) }
+            ) { name, holdMs ->
                 TelemetryRepository.triggerAction(name, holdMs)
             }
         }
@@ -1899,9 +1905,14 @@ class MainActivity : AppCompatActivity() {
                 loading = lastActionsState.loading,
                 error = lastActionsState.error,
                 emptyMessage = emptyMsg,
+                frame = frame,
+                onHoldHint = { msg -> showControlsFeedbackMessage(msg, colorAmber) },
                 onTrigger = { name, holdMs -> TelemetryRepository.triggerAction(name, holdMs) }
             )
         }
+
+        DeckBuilder.updateButtonStates(this, ctrl.pinnedActionsContainer, frame)
+        DeckBuilder.updateButtonStates(this, ctrl.controlsGridContainer, frame)
     }
 
     private fun showConnectionDialog() {
