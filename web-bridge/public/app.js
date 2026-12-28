@@ -100,7 +100,7 @@
     }
   }
 
-  function setGauge(id, label, valueText, ratio, colorVar) {
+  function setGauge(id, label, valueText, ratio, colorVar, criticalFlash) {
     const el = $(id);
     const pct = Math.min(100, Math.max(0, (Number(ratio) || 0) * 100));
     const fill = el.querySelector('.gauge-fill');
@@ -111,14 +111,17 @@
     edge.style.background = colorVar;
     el.querySelector('.gauge-label').textContent = label;
     el.querySelector('.gauge-value').textContent = valueText;
+    el.classList.toggle('vital-critical', Boolean(criticalFlash));
   }
 
   function gaugeRatio(cur, max) {
     return max > 0 ? Math.min(1, Math.max(0, cur / max)) : 0;
   }
 
-  function setStripMetric(wrapId, valId, text, colorCss) {
-    $(wrapId).style.color = colorCss;
+  function setStripMetric(wrapId, valId, text, colorCss, criticalFlash) {
+    const wrap = $(wrapId);
+    wrap.style.color = colorCss;
+    wrap.classList.toggle('vital-critical', Boolean(criticalFlash));
     $(valId).textContent = text;
   }
 
@@ -317,8 +320,12 @@
     });
   }
 
+  function isVitalCritical(ratio) {
+    return ratio <= 0.30;
+  }
+
   function vitalColor(ratio, normalColor) {
-    if (ratio <= 0.30) return 'var(--red)';
+    if (isVitalCritical(ratio)) return 'var(--red)';
     if (ratio <= 0.50) return 'var(--amber)';
     return normalColor;
   }
@@ -336,13 +343,13 @@
       const hr = vitals.heart_rate || 0;
 
       setStripMetric('stripHealthWrap', 'tvStripHealth', TelemetryFormatters.formatPercent(hp),
-        vitalColor(hp, 'var(--green)'));
+        vitalColor(hp, 'var(--green)'), isVitalCritical(hp));
       setStripMetric('stripO2Wrap', 'tvStripO2', TelemetryFormatters.formatPercent(o2),
-        vitalColor(o2, 'var(--cyan)'));
+        vitalColor(o2, 'var(--cyan)'), isVitalCritical(o2));
       setStripMetric('stripHydrationWrap', 'tvStripHydration', TelemetryFormatters.formatPercent(hyd),
-        vitalColor(hyd, 'var(--cyan)'));
+        vitalColor(hyd, 'var(--cyan)'), isVitalCritical(hyd));
       setStripMetric('stripNutritionWrap', 'tvStripNutrition', TelemetryFormatters.formatPercent(nut),
-        vitalColor(nut, 'var(--green)'));
+        vitalColor(nut, 'var(--green)'), isVitalCritical(nut));
       setStripMetric('stripTempWrap', 'tvStripTemp', `${bodyTemp.toFixed(1)}°`,
         (bodyTemp < 35 || bodyTemp > 39) ? 'var(--amber)' : 'var(--green)');
       setStripMetric('stripHeartWrap', 'tvStripHeart', `${Math.round(hr)}`,
@@ -433,10 +440,10 @@
         const thirst = gaugeRatio(vitals.thirst && vitals.thirst.current, vitals.thirst && vitals.thirst.max);
         const hunger = gaugeRatio(vitals.hunger && vitals.hunger.current, vitals.hunger && vitals.hunger.max);
 
-        setGauge('barTlHealth', 'HEALTH', TelemetryFormatters.formatPercent(hp), hp, vitalColor(hp, 'var(--green)'));
-        setGauge('barTlOxygen', 'OXYGEN', TelemetryFormatters.formatPercent(o2), o2, vitalColor(o2, 'var(--cyan)'));
-        setGauge('barTlHydration', 'HYDRATION', TelemetryFormatters.formatPercent(thirst), thirst, vitalColor(thirst, 'var(--cyan)'));
-        setGauge('barTlNutrition', 'NUTRITION', TelemetryFormatters.formatPercent(hunger), hunger, vitalColor(hunger, 'var(--green)'));
+        setGauge('barTlHealth', 'HEALTH', TelemetryFormatters.formatPercent(hp), hp, vitalColor(hp, 'var(--green)'), isVitalCritical(hp));
+        setGauge('barTlOxygen', 'OXYGEN', TelemetryFormatters.formatPercent(o2), o2, vitalColor(o2, 'var(--cyan)'), isVitalCritical(o2));
+        setGauge('barTlHydration', 'HYDRATION', TelemetryFormatters.formatPercent(thirst), thirst, vitalColor(thirst, 'var(--cyan)'), isVitalCritical(thirst));
+        setGauge('barTlNutrition', 'NUTRITION', TelemetryFormatters.formatPercent(hunger), hunger, vitalColor(hunger, 'var(--green)'), isVitalCritical(hunger));
 
         const hr = vitals.heart_rate || 0;
         $('pillTlHeartRate').textContent = `${Math.round(hr)} BPM`;
