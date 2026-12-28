@@ -1,0 +1,142 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Windows.Forms;
+
+[assembly: AssemblyTitle("SC Telemetry MFD Bridge")]
+[assembly: AssemblyDescription("Silent Windows launcher for SC Telemetry MFD Bridge Control Center")]
+[assembly: AssemblyProduct("SC Telemetry MFD Bridge")]
+[assembly: AssemblyCompany("SC Telemetry MFD")]
+[assembly: AssemblyVersion("__APP_VERSION__.0")]
+[assembly: AssemblyFileVersion("__APP_VERSION__.0")]
+
+internal static class BridgeLauncher
+{
+    private static string QuoteArg(string arg)
+    {
+        if (string.IsNullOrEmpty(arg))
+        {
+            return "\"\"";
+        }
+        if (arg.IndexOfAny(new[] { ' ', '\t', '"', '\n', '\r' }) < 0)
+        {
+            return arg;
+        }
+        var sb = new StringBuilder();
+        sb.Append('"');
+        int backslashes = 0;
+        foreach (char c in arg)
+        {
+            if (c == '\\')
+            {
+                backslashes++;
+            }
+            else if (c == '"')
+            {
+                sb.Append('\\', backslashes * 2 + 1);
+                sb.Append('"');
+                backslashes = 0;
+            }
+            else
+            {
+                if (backslashes > 0)
+                {
+                    sb.Append('\\', backslashes);
+                    backslashes = 0;
+                }
+                sb.Append(c);
+            }
+        }
+        if (backslashes > 0)
+        {
+            sb.Append('\\', backslashes * 2);
+        }
+        sb.Append('"');
+        return sb.ToString();
+    }
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        try
+        {
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            string nodeExe = Path.Combine(baseDir, "node.exe");
+            string launchScript = Path.Combine(baseDir, "launch-gui.js");
+
+            if (!File.Exists(nodeExe) || !File.Exists(launchScript))
+            {
+                MessageBox.Show(
+                    "SC Telemetry MFD Bridge files are missing from:\n" + baseDir +
+                    "\n\nPlease reinstall SC Telemetry MFD Bridge.",
+                    "SC Telemetry MFD Bridge",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
+                return 1;
+            }
+
+            var argBuilder = new StringBuilder();
+            argBuilder.Append(QuoteArg(launchScript));
+            if (args != null)
+            {
+                for (int i = 0; i < args.Length; i++)
+                {
+                    string a = args[i];
+                    if (a == "--no-window" || a == "--no-auto-connect")
+                    {
+                        argBuilder.Append(' ');
+                        argBuilder.Append(a);
+                    }
+                    else if ((a == "--port" || a == "-p") && i + 1 < args.Length)
+                    {
+                        int port;
+                        if (int.TryParse(args[i + 1], out port) && port >= 1 && port <= 65535)
+                        {
+                            argBuilder.Append(' ');
+                            argBuilder.Append(a);
+                            argBuilder.Append(' ');
+                            argBuilder.Append(port.ToString());
+                        }
+                        i++;
+                    }
+                    else if (a == "--data-dir" && i + 1 < args.Length)
+                    {
+                        string dirArg = args[i + 1];
+                        if (!string.IsNullOrWhiteSpace(dirArg) && dirArg.IndexOfAny(new[] { '\0', '\r', '\n' }) < 0)
+                        {
+                            argBuilder.Append(" --data-dir ");
+                            argBuilder.Append(QuoteArg(dirArg));
+                        }
+                        i++;
+                    }
+                }
+            }
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = nodeExe,
+                Arguments = argBuilder.ToString(),
+                WorkingDirectory = baseDir,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+
+            Process.Start(psi);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                "Failed to launch SC Telemetry MFD Bridge:\n\n" + ex.Message,
+                "SC Telemetry MFD Bridge",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error
+            );
+            return 1;
+        }
+    }
+}
