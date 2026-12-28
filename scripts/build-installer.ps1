@@ -63,6 +63,50 @@ if (Test-Path $iconSrc) {
     Copy-Item -Path $iconSrc -Destination (Join-Path $StageDir "sc-telemetry-mfd.ico") -Force
 }
 
+# Compile silent Windows GUI launcher (SC-Telemetry-MFD-Bridge.exe) so launching from Start Menu / Startup never opens a console window
+$launcherTemplate = Join-Path $InstallerDir "bridge-launcher.cs.tmpl"
+if (-not (Test-Path $launcherTemplate)) {
+    Write-Error "Silent launcher template not found: $launcherTemplate"
+    exit 1
+}
+$cscCandidates = @(
+    (Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"),
+    (Join-Path $env:WINDIR "Microsoft.NET\Framework\v4.0.30319\csc.exe")
+) | Where-Object { $_ -and (Test-Path $_) }
+$cscExe = $cscCandidates | Select-Object -First 1
+if (-not $cscExe) {
+    Write-Error "Built-in .NET Framework 4.0 C# compiler (csc.exe) was not found."
+    exit 1
+}
+$launcherSrcPath = Join-Path $DistDir "bridge-launcher.generated.cs"
+$launcherOutPath = Join-Path $StageDir "SC-Telemetry-MFD-Bridge.exe"
+$launcherSource = (Get-Content -Path $launcherTemplate -Raw) -replace '__APP_VERSION__', $appVersion
+$cscArgs = @(
+    '/nologo',
+    '/target:winexe',
+    '/optimize+',
+    '/platform:x64',
+    '/r:System.dll',
+    '/r:System.Windows.Forms.dll',
+    "/out:$launcherOutPath"
+)
+if (Test-Path $iconSrc) {
+    $cscArgs += "/win32icon:$iconSrc"
+}
+$cscArgs += $launcherSrcPath
+Write-Host "Compiling silent Windows launcher SC-Telemetry-MFD-Bridge.exe ..." -ForegroundColor Cyan
+try {
+    [System.IO.File]::WriteAllText($launcherSrcPath, $launcherSource, (New-Object System.Text.UTF8Encoding($false)))
+    & $cscExe @cscArgs
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $launcherOutPath)) {
+        Write-Error "Failed to compile SC-Telemetry-MFD-Bridge.exe (exit code $LASTEXITCODE)."
+        exit 1
+    }
+} finally {
+    Remove-Item -Path $launcherSrcPath -Force -ErrorAction SilentlyContinue
+}
+Write-Host "Compiled silent launcher: $launcherOutPath" -ForegroundColor Green
+
 # Copy bundled proto & ship silhouette assets
 Copy-Item -Path (Join-Path $RepoRoot "app\src\main\proto") -Destination (Join-Path $StageDir "proto") -Recurse -Force
 Copy-Item -Path (Join-Path $RepoRoot "app\src\main\assets") -Destination (Join-Path $StageDir "assets") -Recurse -Force

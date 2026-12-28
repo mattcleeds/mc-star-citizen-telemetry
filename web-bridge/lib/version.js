@@ -10,7 +10,8 @@ function runGit(repoRoot, args) {
       cwd: repoRoot,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: 2000
+      timeout: 2000,
+      windowsHide: true
     }).trim();
   } catch (_) {
     return null;

@@ -52,19 +52,19 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "startup"; Description: "Start SC Telemetry MFD Bridge automatically when Windows starts"; GroupDescription: "Startup (optional):"; Flags: unchecked
+Name: "startup"; Description: "Start SC Telemetry MFD Bridge silently in the background when Windows starts"; GroupDescription: "Startup (optional):"; Flags: unchecked
 
 [Files]
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\{#AppName}"; Filename: "{app}\node.exe"; Parameters: """{app}\launch-gui.js"""; WorkingDir: "{app}"; IconFilename: "{app}\sc-telemetry-mfd.ico"; Comment: "Open SC Telemetry MFD Bridge Control Center & Controls Editor"
+Name: "{group}\{#AppName}"; Filename: "{app}\SC-Telemetry-MFD-Bridge.exe"; WorkingDir: "{app}"; IconFilename: "{app}\sc-telemetry-mfd.ico"; Comment: "Open SC Telemetry MFD Bridge Control Center & Controls Editor"
 Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"; IconFilename: "{app}\sc-telemetry-mfd.ico"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\node.exe"; Parameters: """{app}\launch-gui.js"""; WorkingDir: "{app}"; IconFilename: "{app}\sc-telemetry-mfd.ico"; Tasks: desktopicon; Comment: "Open SC Telemetry MFD Bridge Control Center"
-Name: "{userstartup}\{#AppName}"; Filename: "{app}\node.exe"; Parameters: """{app}\launch-gui.js"" --no-window"; WorkingDir: "{app}"; IconFilename: "{app}\sc-telemetry-mfd.ico"; Tasks: startup; Comment: "Start SC Telemetry MFD Bridge in the background on login"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\SC-Telemetry-MFD-Bridge.exe"; WorkingDir: "{app}"; IconFilename: "{app}\sc-telemetry-mfd.ico"; Tasks: desktopicon; Comment: "Open SC Telemetry MFD Bridge Control Center"
+Name: "{userstartup}\{#AppName}"; Filename: "{app}\SC-Telemetry-MFD-Bridge.exe"; Parameters: "--no-window"; WorkingDir: "{app}"; IconFilename: "{app}\sc-telemetry-mfd.ico"; Tasks: startup; Comment: "Start SC Telemetry MFD Bridge silently in the background on login"
 
 [Run]
-Filename: "{app}\node.exe"; Parameters: """{app}\launch-gui.js"""; WorkingDir: "{app}"; Description: "Launch {#AppName} Control Center now"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\SC-Telemetry-MFD-Bridge.exe"; WorkingDir: "{app}"; Description: "Launch {#AppName} Control Center now"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "{app}\adb\adb.exe"; Parameters: "kill-server"; WorkingDir: "{app}\adb"; Flags: runhidden skipifdoesntexist; RunOnceId: "StopBundledAdb"
@@ -85,7 +85,7 @@ begin
     Locator := CreateOleObject('WbemScripting.SWbemLocator');
     WMIService := Locator.ConnectServer('.', 'root\cimv2');
     Processes := WMIService.ExecQuery(
-      'SELECT ProcessId, ExecutablePath FROM Win32_Process WHERE Name = ''node.exe'' OR Name = ''adb.exe'''
+      'SELECT ProcessId, ExecutablePath FROM Win32_Process WHERE Name = ''node.exe'' OR Name = ''adb.exe'' OR Name = ''SC-Telemetry-MFD-Bridge.exe'''
     );
     Count := Processes.Count;
     for I := 0 to Count - 1 do

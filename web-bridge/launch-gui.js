@@ -140,6 +140,22 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error('Failed to start SC Telemetry MFD Bridge GUI:', err);
+  const message = `[${new Date().toISOString()}] Failed to start SC Telemetry MFD Bridge GUI: ${err && err.stack ? err.stack : err}\n`;
+  console.error(message);
+  try {
+    const dataDir = resolveDefaultDataDir(parseArgs(process.argv.slice(2)).dataDir);
+    fs.mkdirSync(dataDir, { recursive: true });
+    const logPath = path.join(dataDir, 'bridge-error.log');
+    const MAX_LOG_BYTES = 16384;
+    let combined = message;
+    if (fs.existsSync(logPath)) {
+      const existing = fs.readFileSync(logPath, 'utf8');
+      combined = existing + message;
+    }
+    if (combined.length > MAX_LOG_BYTES) {
+      combined = combined.slice(combined.length - MAX_LOG_BYTES);
+    }
+    fs.writeFileSync(logPath, combined, 'utf8');
+  } catch (_) {}
   process.exit(1);
 });
