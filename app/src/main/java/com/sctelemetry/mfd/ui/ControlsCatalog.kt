@@ -1,13 +1,19 @@
 package com.sctelemetry.mfd.ui
 
+import sc.game.telemetry.v1.Api.TelemetryStreamResponse
 import sc.game.telemetry.v1.Api.TriggerableAction
+import sc.game.telemetry.v1.Types.VehicleComponentDeploymentState
+import sc.game.telemetry.v1.Types.VehicleDoorState
+import sc.game.telemetry.v1.Types.VehicleMasterMode
 import java.util.Locale
 
 data class ControlButtonSpec(
     val actionName: String,
     val label: String,
     val holdable: Boolean = false,
-    val highlighted: Boolean = false
+    val requireHoldMs: Int = 0,
+    val highlighted: Boolean = false,
+    val important: Boolean = false
 )
 
 data class ControlSection(
@@ -17,7 +23,7 @@ data class ControlSection(
 
 /**
  * Classifies and curates Star Citizen ListTriggerableActions into:
- * - Always-pinned Favourites bar (WIPE VISOR + key situational shortcuts)
+ * - Pinned Favourites bar (key situational shortcuts)
  * - Situational MAIN sections (with strict per-mode filtering & zero duplicates from Favourites)
  * - Dedicated EMOTES catalog
  * - Unfiltered ALL actions fallback
@@ -25,6 +31,136 @@ data class ControlSection(
 object ControlsCatalog {
 
     const val ACTION_WIPE_VISOR = "visor_wipe"
+    const val ACTION_SELF_DESTRUCT = "v_self_destruct"
+    const val SELF_DESTRUCT_HOLD_MS = 1500
+
+    fun resolveRequireHoldMs(actionName: String): Int =
+        if (actionName.lowercase(Locale.US) == ACTION_SELF_DESTRUCT) SELF_DESTRUCT_HOLD_MS else 0
+
+    val DEFAULT_IMPORTANT_ACTIONS: Set<String> = setOf(
+        "v_eject",
+        "v_flightready",
+        "v_atc_request",
+        "v_toggle_landing_system",
+        "v_emergency_exit",
+        "v_self_destruct",
+        "v_jettison_volatile_cargo"
+    )
+
+    fun resolveImportantActionsSet(customLayout: CustomControlsLayout?): Set<String> {
+        val explicit = customLayout?.important
+        return explicit?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: DEFAULT_IMPORTANT_ACTIONS
+    }
+
+    /**
+     * Returns live binary ON/OFF (or UP/DOWN / OPEN/CLOSED / LOCKED/UNLOCKED) state
+     * for toggle actions that report continuous state in telemetry.
+     * Returns true when ON/active, false when OFF/inactive, or null when not a tracked binary toggle.
+     */
+    fun resolveActionToggleState(actionName: String, frame: TelemetryStreamResponse?): Boolean? {
+        if (actionName.isBlank() || frame == null) return null
+        val n = actionName.lowercase(Locale.US)
+        val vehicle = if (frame.hasVehicle() && frame.vehicle.hasState()) frame.vehicle.state else null
+        val flight = vehicle?.takeIf { it.hasFlight() }?.flight
+        val fState = flight?.takeIf { it.hasState() }?.state
+        val fSet = flight?.takeIf { it.hasSettings() }?.settings
+        val pwr = vehicle?.takeIf { it.hasPower() }?.power
+        val doors = vehicle?.takeIf { it.hasDoors() }?.doors
+        val wSet = if (frame.hasWeapons() && frame.weapons.hasSettings()) frame.weapons.settings else null
+        val turret = if (frame.hasTurret()) frame.turret else null
+
+        return when (n) {
+            "v_lights", "v_lights_on" -> vehicle?.lightsEnabled
+
+            "v_light_amplification_toggle", "v_light_amplification_on", "v_toggle_night_vision" -> {
+                if (turret == null && fSet == null) null
+                else (turret?.lightAmplification == true || fSet?.flightLightAmplification == true)
+            }
+
+            "v_toggle_all_doors", "v_open_all_doors", "v_doors_toggle_all" -> {
+                val st = doors?.openState
+                if (st == null || st == VehicleDoorState.DoorOpenState.DOOR_OPEN_STATE_UNSPECIFIED) null
+                else st == VehicleDoorState.DoorOpenState.DOOR_OPEN_STATE_OPENED
+            }
+
+            "v_toggle_all_doorlocks", "v_lock_all_doors", "v_doors_toggle_lock_all" -> {
+                val st = doors?.lockState
+                if (st == null || st == VehicleDoorState.DoorLockState.DOOR_LOCK_STATE_UNSPECIFIED) null
+                else st == VehicleDoorState.DoorLockState.DOOR_LOCK_STATE_LOCKED
+            }
+
+            "v_toggle_landing_system", "v_deploy_landing_system" -> {
+                val gear = fState?.takeIf { it.hasGear() }?.gear
+                if (gear == null || gear == VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_UNSPECIFIED) null
+                else gear == VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED
+            }
+
+            "v_vtol_toggle", "v_vtol_on" -> {
+                val vtol = fState?.takeIf { it.hasVtol() }?.vtol
+                if (vtol == null || vtol == VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_UNSPECIFIED) null
+                else vtol == VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED
+            }
+
+            "v_transform_cycle", "v_transform_deploy" -> {
+                val xform = fState?.takeIf { it.hasTransformation() }?.transformation
+                if (xform == null || xform == VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_UNSPECIFIED) null
+                else xform == VehicleComponentDeploymentState.VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED
+            }
+
+            "v_power_toggle", "v_power_set_on" -> pwr?.powerplants
+            "v_power_toggle_thrusters", "v_power_set_thrusters_on" -> pwr?.engines
+            "v_power_toggle_weapons", "v_power_set_weapons_on" -> pwr?.weapons
+            "v_power_toggle_shields", "v_power_set_shields_on" -> pwr?.let { it.shieldGenerators || it.shieldEmitters }
+
+            "v_ifcs_toggle_gforce_safety", "v_ifcs_gsafe_on" -> fSet?.takeIf { it.hasIfcsGSafe() }?.ifcsGSafe?.active
+            "v_ifcs_toggle_esp" -> fSet?.takeIf { it.hasIfcsEsp() }?.ifcsEsp?.active
+            "v_ifcs_vector_decoupling_toggle", "v_ifcs_vector_decoupling_on" -> {
+                val coupled = fSet?.takeIf { it.hasIfcsCoupled() }?.ifcsCoupled
+                if (coupled == null) null
+                else {
+                    val coreActive = !fSet.hasIfcsCore() || fSet.ifcsCore.active
+                    coupled.enabled && coreActive && !coupled.active
+                }
+            }
+            "v_ifcs_gravity_compensation_toggle", "v_ifcs_gravity_compensation_on" ->
+                fSet?.takeIf { it.hasIfcsGravityCompensation() }?.ifcsGravityCompensation?.active
+            "v_ifcs_wind_compensation_toggle", "v_ifcs_wind_compensation_on" ->
+                fSet?.takeIf { it.hasIfcsWindCompensation() }?.ifcsWindCompensation?.active
+            "v_ifcs_speed_limiter_toggle", "v_ifcs_speed_limiter_on" ->
+                fSet?.takeIf { it.hasIfcsSpeedLimiter() }?.ifcsSpeedLimiter?.active
+            "v_ifcs_proximity_assist_toggle", "v_ifcs_proximity_assist_on" -> {
+                val hasProx = fSet?.hasIfcsProximityAssist() == true
+                val hasLand = fSet?.hasIfcsProximityAssistLanding() == true
+                if (!hasProx && !hasLand) null
+                else ((hasProx && fSet!!.ifcsProximityAssist.active) || (hasLand && fSet!!.ifcsProximityAssistLanding.active))
+            }
+            "v_ifcs_stability_toggle", "v_ifcs_stability_on" ->
+                fSet?.takeIf { it.hasIfcsStability() }?.ifcsStability?.active
+            "v_ifcs_core_toggle", "v_ifcs_core_on" ->
+                fSet?.takeIf { it.hasIfcsCore() }?.ifcsCore?.active
+            "v_ifcs_command_toggle", "v_ifcs_command_on" ->
+                fSet?.takeIf { it.hasIfcsCommandBehaviour() }?.ifcsCommandBehaviour?.active
+            "v_ifcs_toggle_cruise_control", "v_ifcs_cruise_mode_toggle" ->
+                fSet?.takeIf { it.hasIfcsCruiseMode() }?.ifcsCruiseMode?.active
+
+            "v_flight_advanced_hud_toggle", "v_flight_advanced_hud_on" -> {
+                if (fSet == null) null
+                else {
+                    val isNav = vehicle.takeIf { it.hasMasterMode() }?.masterMode?.mode ==
+                        VehicleMasterMode.VEHICLE_MASTER_MODE_NAVIGATION
+                    if (isNav) fSet.advancedHudEnabledNav else fSet.advancedHudEnabledScm
+                }
+            }
+
+            "v_weapon_staggered_fire_toggle", "v_weapon_staggered_fire_on" -> wSet?.staggeredFire
+            "v_weapon_gimbals_state_toggle", "v_weapon_gimbals_state_set_locked" -> wSet?.gimbalsLocked
+            "v_weapon_pip_fade_toggle", "v_weapon_pip_fade_on" -> wSet?.useFadingPips
+            "v_weapon_pip_prec_line_toggle", "v_weapon_pip_prec_line_on" -> wSet?.precisionLines
+            "v_weapon_ui_scale_toggle", "v_weapon_ui_scale_on" -> wSet?.magnifiedUi
+
+            else -> null
+        }
+    }
 
     private val TACTICAL_EMOTE_KEYWORDS = listOf(
         "point", "attention", "salute", "wait", "stop", "forward", "advance",
@@ -70,6 +206,7 @@ object ControlsCatalog {
         seatRole: SeatRole = SeatRole.NONE
     ): List<ControlButtonSpec> {
         val labelOverrides = customLayout?.labels.orEmpty()
+        val importantSet = resolveImportantActionsSet(customLayout)
         val customSit = getActiveCustomSituation(situation, seatRole, customLayout)
         if (customSit != null) {
             val byName = actions.associateBy { it.actionName }
@@ -87,7 +224,9 @@ object ControlsCatalog {
                         actionName = actionName,
                         label = label,
                         holdable = matched?.holdable == true,
-                        highlighted = isWipe
+                        requireHoldMs = resolveRequireHoldMs(actionName),
+                        highlighted = false,
+                        important = importantSet.contains(actionName)
                     )
                 )
             }
@@ -113,7 +252,9 @@ object ControlsCatalog {
                         actionName = matched.actionName,
                         label = customLabel ?: fallbackLabel,
                         holdable = matched.holdable,
-                        highlighted = highlighted
+                        requireHoldMs = resolveRequireHoldMs(matched.actionName),
+                        highlighted = highlighted,
+                        important = importantSet.contains(matched.actionName)
                     )
                 )
             } else if (fallbackName != null && used.add(fallbackName)) {
@@ -123,26 +264,22 @@ object ControlsCatalog {
                         actionName = fallbackName,
                         label = customLabel ?: fallbackLabel,
                         holdable = fallbackHoldable,
-                        highlighted = highlighted
+                        requireHoldMs = resolveRequireHoldMs(fallbackName),
+                        highlighted = highlighted,
+                        important = importantSet.contains(fallbackName)
                     )
                 )
             }
-        }
-
-        // 1. Wipe Visor is ALWAYS pinned first on every Control screen
-        addMatch(
-            fallbackName = ACTION_WIPE_VISOR,
-            fallbackLabel = "WIPE VISOR",
-            highlighted = true
-        ) { a ->
-            val n = a.actionName.lowercase(Locale.US)
-            n == ACTION_WIPE_VISOR || (n.contains("visor") && n.contains("wipe"))
         }
 
         val isOnFoot = situation == ControlsSituation.ON_FOOT_EXPLORE ||
             situation == ControlsSituation.ON_FOOT_COMBAT
 
         if (isOnFoot) {
+            addMatch(null, "WIPE VISOR") { a ->
+                val n = a.actionName.lowercase(Locale.US)
+                n == ACTION_WIPE_VISOR || (n.contains("visor") && n.contains("wipe"))
+            }
             addMatch(null, "FLASHLIGHT") { a ->
                 val n = a.actionName.lowercase(Locale.US)
                 n.contains("flashlight") || n.contains("headlamp") || n == "pc_lights"
@@ -205,16 +342,18 @@ object ControlsCatalog {
         seatRole: SeatRole = SeatRole.NONE
     ): List<ControlSection> {
         val labels = customLayout?.labels.orEmpty()
+        val importantSet = resolveImportantActionsSet(customLayout)
         return when (subPage) {
             ControlsSubPage.MAIN -> buildMainSections(actions, situation, customLayout, seatRole)
-            ControlsSubPage.EMOTES -> buildEmoteSections(actions, labels)
-            ControlsSubPage.ALL -> buildAllSections(actions, labels)
+            ControlsSubPage.EMOTES -> buildEmoteSections(actions, labels, importantSet)
+            ControlsSubPage.ALL -> buildAllSections(actions, labels, importantSet)
         }
     }
 
     fun buildEmoteSections(
         actions: List<TriggerableAction>,
-        labelOverrides: Map<String, String> = emptyMap()
+        labelOverrides: Map<String, String> = emptyMap(),
+        importantSet: Set<String> = DEFAULT_IMPORTANT_ACTIONS
     ): List<ControlSection> {
         val emotes = actions.filter { isEmoteAction(it) }
         if (emotes.isEmpty()) return emptyList()
@@ -225,7 +364,7 @@ object ControlsCatalog {
 
         for (a in emotes) {
             val n = a.actionName.lowercase(Locale.US)
-            val spec = toSpec(a, labelOverrides)
+            val spec = toSpec(a, labelOverrides, importantSet)
             when {
                 TACTICAL_EMOTE_KEYWORDS.any { n.contains(it) } -> tactical.add(spec)
                 SOCIAL_EMOTE_KEYWORDS.any { n.contains(it) } -> social.add(spec)
@@ -242,12 +381,13 @@ object ControlsCatalog {
 
     fun buildAllSections(
         actions: List<TriggerableAction>,
-        labelOverrides: Map<String, String> = emptyMap()
+        labelOverrides: Map<String, String> = emptyMap(),
+        importantSet: Set<String> = DEFAULT_IMPORTANT_ACTIONS
     ): List<ControlSection> {
         if (actions.isEmpty()) return emptyList()
         return actions
             .groupBy { it.category.ifBlank { "GENERAL" }.uppercase(Locale.US) }
-            .map { (cat, list) -> ControlSection(cat, list.map { toSpec(it, labelOverrides) }) }
+            .map { (cat, list) -> ControlSection(cat, list.map { toSpec(it, labelOverrides, importantSet) }) }
     }
 
     private fun buildMainSections(
@@ -259,6 +399,7 @@ object ControlsCatalog {
         if (actions.isEmpty()) return emptyList()
 
         val labelOverrides = customLayout?.labels.orEmpty()
+        val importantSet = resolveImportantActionsSet(customLayout)
         val pinnedNames = resolvePinnedActions(actions, situation, customLayout, seatRole).map { it.actionName }.toSet()
         val customSit = getActiveCustomSituation(situation, seatRole, customLayout)
         if (customSit != null) {
@@ -271,7 +412,7 @@ object ControlsCatalog {
                     if (name.isBlank() || placed.contains(name)) continue
                     val raw = byName[name] ?: continue
                     placed.add(name)
-                    buttons.add(toSpec(raw, labelOverrides))
+                    buttons.add(toSpec(raw, labelOverrides, importantSet))
                 }
                 if (buttons.isNotEmpty()) {
                     out.add(ControlSection(sec.title.uppercase(Locale.US), buttons))
@@ -292,7 +433,7 @@ object ControlsCatalog {
             val matched = eligible.filter { !placed.contains(it.actionName) && predicate(it) }
             if (matched.isNotEmpty()) {
                 matched.forEach { placed.add(it.actionName) }
-                sections.add(ControlSection(title, matched.map { toSpec(it, labelOverrides) }))
+                sections.add(ControlSection(title, matched.map { toSpec(it, labelOverrides, importantSet) }))
             }
         }
 
@@ -576,11 +717,14 @@ object ControlsCatalog {
 
     private fun toSpec(
         action: TriggerableAction,
-        labelOverrides: Map<String, String> = emptyMap()
+        labelOverrides: Map<String, String> = emptyMap(),
+        importantSet: Set<String> = DEFAULT_IMPORTANT_ACTIONS
     ): ControlButtonSpec = ControlButtonSpec(
         actionName = action.actionName,
         label = labelOverrides[action.actionName]?.takeIf { it.isNotBlank() }
             ?: TelemetryFormatters.formatActionLabel(action.actionName),
-        holdable = action.holdable
+        holdable = action.holdable,
+        requireHoldMs = resolveRequireHoldMs(action.actionName),
+        important = importantSet.contains(action.actionName)
     )
 }

@@ -941,34 +941,32 @@ body {
 }
 
 .pinned-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 5px;
 }
 
 .pinned-btn {
-  flex: 1;
+  position: relative;
+  overflow: hidden;
   min-width: 0;
-  min-height: 46px;
+  min-height: 44px;
   border-radius: 5px;
   border: 1px solid var(--border-bright);
   background: var(--surface-alt);
   color: var(--text-primary);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   cursor: pointer;
-  padding: 5px 6px;
+  padding: 5px 4px;
   display: flex;
   align-items: center;
   justify-content: center;
   text-align: center;
   line-height: 1.15;
-}
-
-.pinned-btn.highlighted {
-  background: rgba(56, 224, 255, 0.16);
-  border-color: var(--cyan);
-  color: var(--cyan);
+  overflow-wrap: break-word;
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
 }
 
 .pinned-btn.holdable {
@@ -982,12 +980,17 @@ body {
 }
 
 .ctrl-feedback {
-  font-size: 10.5px;
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 700;
   color: var(--text-secondary);
+  text-align: right;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: 0 4px;
+  padding: 0 6px;
 }
 
 .ctrl-scroll {
@@ -1012,32 +1015,116 @@ body {
 
 .ctrl-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 5px;
 }
 
 .ctrl-action-btn {
-  min-height: 54px;
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 52px;
   border-radius: 5px;
   border: 1px solid var(--border-bright);
   background: var(--surface-alt);
   color: var(--text-primary);
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 700;
   cursor: pointer;
-  padding: 8px 6px;
+  padding: 6px 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  line-height: 1.2;
+  line-height: 1.18;
   white-space: pre-line;
+  overflow-wrap: break-word;
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
 }
 
 .ctrl-action-btn.holdable {
   color: var(--amber);
+}
+
+/* Important high-visibility priority buttons (e.g. Eject, Flight Ready, ATC, Landing Gear) */
+.pinned-btn.important,
+.ctrl-action-btn.important {
+  background: linear-gradient(180deg, rgba(255, 158, 44, 0.24) 0%, rgba(255, 158, 44, 0.12) 100%);
+  border: 2px solid var(--amber);
+  color: #FFE4B3;
+  box-shadow: 0 0 10px rgba(255, 158, 44, 0.28), inset 0 0 8px rgba(255, 158, 44, 0.14);
+}
+
+.pinned-btn.important::before,
+.ctrl-action-btn.important::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--amber);
+}
+
+/* Illuminated binary ON/OFF (or UP/DOWN) toggle buttons when currently ON */
+.pinned-btn.state-on,
+.ctrl-action-btn.state-on {
+  background: linear-gradient(180deg, rgba(44, 230, 139, 0.30) 0%, rgba(44, 230, 139, 0.16) 100%);
+  border: 1.5px solid var(--green);
+  color: #C8FFE4;
+  box-shadow: 0 0 12px rgba(44, 230, 139, 0.42), inset 0 0 10px rgba(44, 230, 139, 0.22);
+}
+
+.pinned-btn.state-on::before,
+.ctrl-action-btn.state-on::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--green);
+  box-shadow: 0 0 8px var(--green);
+}
+
+/* Important button that is ALSO an ON/OFF toggle currently ON (e.g. Landing Gear down):
+   preserves the bold amber priority frame while illuminating green inside */
+.pinned-btn.important.state-on,
+.ctrl-action-btn.important.state-on {
+  border: 2px solid var(--amber);
+  background: linear-gradient(180deg, rgba(44, 230, 139, 0.32) 0%, rgba(44, 230, 139, 0.16) 100%);
+  color: #D2FFE8;
+  box-shadow: 0 0 12px rgba(44, 230, 139, 0.42), 0 0 8px rgba(255, 158, 44, 0.35), inset 0 0 10px rgba(44, 230, 139, 0.24);
+}
+
+/* Safety hold-to-trigger button (e.g. SELF DESTRUCT [HOLD]): fills crimson over 1.5s while held */
+.pinned-btn.safety-hold::after,
+.ctrl-action-btn.safety-hold::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 59, 59, 0.42);
+  transform-origin: left center;
+  transform: scaleX(0);
+  pointer-events: none;
+}
+
+.pinned-btn.safety-hold.holding-arm,
+.ctrl-action-btn.safety-hold.holding-arm {
+  border-color: var(--red);
+  box-shadow: 0 0 14px rgba(255, 59, 59, 0.55);
+}
+
+.pinned-btn.safety-hold.holding-arm::after,
+.ctrl-action-btn.safety-hold.holding-arm::after {
+  animation: safetyHoldFill 1.5s linear forwards;
+}
+
+@keyframes safetyHoldFill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
 
 .ctrl-empty-msg {

@@ -162,16 +162,35 @@
     <!-- EDITOR TOOLBAR -->
     <div class="editor-toolbar">
       <div class="editor-toolbar-left">
+        <div class="profile-bar-group">
+          <label for="selProfile" class="profile-bar-label">PROFILE</label>
+          <select id="selProfile" class="select-input profile-select" title="Switch active controls profile (immediately syncs to Wi-Fi &amp; USB tablets)">
+            <option value="DEFAULT">DEFAULT</option>
+          </select>
+          <button id="btnRenameProfile" class="btn btn-sm" type="button" title="Rename current custom profile" disabled>RENAME</button>
+          <button id="btnDeleteProfile" class="btn btn-danger btn-sm" type="button" title="Delete current custom profile" disabled>DELETE</button>
+        </div>
         <span id="editorSourceBadge" class="pill pill-off">ACTIONS: 0</span>
-        <button id="btnEditorRefreshActions" class="btn" type="button">REFRESH FROM SC</button>
+        <button id="btnEditorRefreshActions" class="btn btn-sm" type="button">REFRESH FROM SC</button>
         <span id="editorDirtyBadge" class="pill pill-green">SYNCED</span>
       </div>
       <div class="editor-toolbar-right">
-        <button id="btnExportJson" class="btn" type="button">EXPORT JSON</button>
-        <button id="btnImportJson" class="btn" type="button">IMPORT JSON</button>
+        <button id="btnBackupProfile" class="btn" type="button" title="Save a timestamped backup of the current profile">BACKUP PROFILE</button>
+        <button id="btnBackupAllProfiles" class="btn" type="button" title="Save a backup containing all custom profiles (excluding DEFAULT)">BACKUP ALL PROFILES</button>
+        <button id="btnRestoreProfile" class="btn" type="button" title="Restore a profile from a single-profile or multi-profile backup">RESTORE PROFILE</button>
         <input id="inputImportJson" type="file" accept=".json,application/json" class="hidden" />
-        <button id="btnSaveAndSync" class="btn btn-green" type="button" title="Save layout, live-sync to all Wi-Fi/browser clients, and push to connected USB Android tablets">SAVE &amp; SYNC ALL</button>
+        <button id="btnSaveAndSync" class="btn btn-green" type="button" title="Save profile changes, live-sync to all Wi-Fi/browser clients, and push to connected USB Android tablets">SAVE &amp; SYNC ALL</button>
       </div>
+    </div>
+
+    <!-- IMPORT VALIDATION ERROR PANEL (hidden unless JSON import fails) -->
+    <div id="importErrorBanner" class="import-error-panel hidden" role="alert">
+      <div class="import-error-header">
+        <span id="importErrorTitle" class="import-error-title">IMPORT FAILED</span>
+        <button id="btnDismissImportError" class="btn btn-sm" type="button" title="Dismiss import error">DISMISS ✕</button>
+      </div>
+      <div id="importErrorSummary" class="import-error-summary"></div>
+      <div id="importErrorDetails" class="import-error-details hidden"></div>
     </div>
 
     <!-- EDITOR BODY: SIDEBAR + 2-PANE WORKSPACE -->
@@ -199,11 +218,15 @@
               <span id="lblEnableCustom">Use Custom Layout</span>
             </label>
 
-            <select id="selCopyFrom" class="select-input" title="Copy layout from another situation">
-              <option value="">Copy from...</option>
+            <select id="selCopyFrom" class="select-input" title="Copy entire layout from another situation">
+              <option value="">Copy layout from...</option>
             </select>
 
-            <button id="btnResetSituation" class="btn" type="button">RESET TO AUTO</button>
+            <select id="selCopySectionFrom" class="select-input" title="Copy a single section or Pinned Favourites Bar from another situation without changing other sections">
+              <option value="">Copy section from...</option>
+            </select>
+
+            <button id="btnResetSituation" class="btn" type="button" title="Reset this situation back to the DEFAULT profile layout">RESET TO DEFAULT</button>
           </div>
         </div>
 
@@ -260,6 +283,206 @@
     </div>
   </main>
 
+  <!-- ===================== PROFILE SAVE / RENAME / SWITCH MODAL ===================== -->
+  <div id="profileActionModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profileActionTitle">
+    <div class="backup-modal-card">
+      <div class="help-modal-header">
+        <div>
+          <div id="profileActionTitle" class="help-modal-title">SAVE PROFILE</div>
+          <div id="profileActionSub" class="help-modal-sub">Controls Editor Profile</div>
+        </div>
+        <button id="btnCloseProfileAction" class="btn btn-sm" type="button">CLOSE ✕</button>
+      </div>
+
+      <!-- STEP A: OVERWRITE / CREATE NEW / CANCEL CHANGES -->
+      <div id="profileOverwriteStep" class="backup-modal-body hidden">
+        <div id="profileOverwriteQuestion" class="restore-confirm-question">Overwrite profile?</div>
+        <p class="backup-modal-note">
+          Choose <b>Overwrite</b> to update the current profile and sync to all Wi-Fi &amp; USB tablets,
+          <b>Create New Profile</b> to save under a new unique name, or <b>Cancel Changes</b> to revert your unsaved edits.
+        </p>
+        <div class="profile-action-row">
+          <button id="btnProfileCancelChanges" class="btn btn-danger" type="button">CANCEL CHANGES</button>
+          <div class="btn-row compact">
+            <button id="btnProfileCreateNew" class="btn btn-cyan" type="button">CREATE NEW PROFILE</button>
+            <button id="btnProfileOverwrite" class="btn btn-green" type="button">OVERWRITE</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP B: ENTER UNIQUE PROFILE NAME (Save from DEFAULT / Create New / Rename) -->
+      <div id="profileNameStep" class="backup-modal-body hidden">
+        <p id="profileNamePrompt" class="backup-modal-note">Enter a unique name for the new profile.</p>
+        <div class="field">
+          <label for="inputProfileName">Profile Name (must be unique, cannot be DEFAULT)</label>
+          <input id="inputProfileName" type="text" maxlength="48" placeholder="e.g. Combat Pilot" autocomplete="off" />
+        </div>
+        <div id="profileNameError" class="inline-form-error hidden"></div>
+        <div class="profile-action-row">
+          <button id="btnProfileNameBack" class="btn hidden" type="button">BACK</button>
+          <div class="btn-row compact" style="margin-left: auto">
+            <button id="btnProfileNameCancel" class="btn" type="button">CANCEL</button>
+            <button id="btnProfileNameSubmit" class="btn btn-green" type="button">SAVE PROFILE</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP C: UNSAVED CHANGES GUARD ON PROFILE SWITCH -->
+      <div id="profileSwitchGuardStep" class="backup-modal-body hidden">
+        <div id="profileSwitchGuardQuestion" class="restore-confirm-question">Discard unsaved changes?</div>
+        <p class="backup-modal-note">
+          Switching profiles immediately activates and syncs the selected profile to all Wi-Fi &amp; USB tablets.
+        </p>
+        <div class="profile-action-row">
+          <button id="btnProfileSwitchCancel" class="btn" type="button">STAY HERE</button>
+          <button id="btnProfileSwitchDiscard" class="btn btn-amber" type="button">DISCARD &amp; SWITCH</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== BACKUP PROFILE MODAL ===================== -->
+  <div id="backupModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="backupModalTitle">
+    <div class="backup-modal-card">
+      <div class="help-modal-header">
+        <div>
+          <div id="backupModalTitle" class="help-modal-title">BACKUP PROFILE</div>
+          <div id="backupModalDir" class="help-modal-sub">Documents\My Games\SC Telemetry MFD\Backups</div>
+        </div>
+        <button id="btnCloseBackupModal" class="btn btn-sm" type="button">CLOSE ✕</button>
+      </div>
+
+      <div class="backup-modal-body">
+        <p id="backupModalNote" class="backup-modal-note">
+          Saves the currently open profile (including any unsaved edits) as a timestamped backup file.
+        </p>
+
+        <div class="field">
+          <label for="inputBackupLabel">Optional short label (leave blank for timestamp only)</label>
+          <input id="inputBackupLabel" type="text" maxlength="48" placeholder="e.g. before-missile-tweaks" autocomplete="off" />
+        </div>
+
+        <div class="backup-filename-preview">
+          <span class="backup-preview-k">FILENAME:</span>
+          <code id="backupFilenamePreview">profile-DEFAULT-YYYY-MM-DD_HH-mm-ss.json</code>
+        </div>
+
+        <div class="backup-modal-actions">
+          <button id="btnBackupOpenFolder" class="btn" type="button">OPEN FOLDER</button>
+          <div class="btn-row compact">
+            <button id="btnCancelBackup" class="btn" type="button">CANCEL</button>
+            <button id="btnConfirmBackup" class="btn btn-green" type="button">SAVE BACKUP</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== RESTORE PROFILE MODAL ===================== -->
+  <div id="restoreModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="restoreModalTitle">
+    <div class="restore-modal-card">
+      <div class="help-modal-header">
+        <div>
+          <div id="restoreModalTitle" class="help-modal-title">RESTORE PROFILE</div>
+          <div id="restoreModalDir" class="help-modal-sub">Documents\My Games\SC Telemetry MFD\Backups</div>
+        </div>
+        <button id="btnCloseRestoreModal" class="btn btn-sm" type="button">CLOSE ✕</button>
+      </div>
+
+      <!-- STEP 1: BACKUP FILE PICKER -->
+      <div id="restorePickerStep" class="restore-modal-body">
+        <div class="restore-toolbar">
+          <button id="btnBrowseRestoreFile" class="btn btn-cyan" type="button">BROWSE OTHER FILE…</button>
+          <div class="btn-row compact">
+            <button id="btnRestoreOpenFolder" class="btn btn-sm" type="button">OPEN FOLDER</button>
+            <button id="btnRefreshBackups" class="btn btn-sm" type="button">REFRESH</button>
+          </div>
+        </div>
+
+        <div id="restoreBackupList" class="restore-backup-list">
+          <div class="empty-note">Loading backups...</div>
+        </div>
+      </div>
+
+      <!-- STEP 2: MULTI-PROFILE PICKING LIST -->
+      <div id="restoreMultiPickStep" class="restore-modal-body hidden">
+        <div class="restore-toolbar">
+          <div>
+            <div id="restoreMultiTitle" class="restore-target-summary">Select a profile from backup</div>
+            <div class="backup-modal-note">This backup contains multiple profiles. Choose which one to restore:</div>
+          </div>
+          <button id="btnRestoreMultiBack" class="btn btn-sm" type="button">← BACK TO FILES</button>
+        </div>
+
+        <div id="restoreMultiProfileList" class="restore-backup-list"></div>
+      </div>
+
+      <!-- STEP 3A: RESTORE OVER CURRENT CUSTOM PROFILE -->
+      <div id="restoreCustomConfirmStep" class="restore-confirm-body hidden">
+        <div class="restore-confirm-box">
+          <div id="restoreCustomQuestion" class="restore-confirm-question">Do you want to overwrite the current profile?</div>
+          <div id="restoreCustomSummary" class="restore-target-summary"></div>
+          <label class="restore-backup-check">
+            <input id="chkBackupBeforeCustomOverwrite" type="checkbox" checked />
+            <span id="lblBackupBeforeCustomOverwrite">Back up current profile before overwriting</span>
+          </label>
+          <p class="backup-modal-note">
+            Restoring will immediately save &amp; sync the restored layout to all Wi-Fi and USB tablets.
+          </p>
+        </div>
+
+        <div class="restore-confirm-actions">
+          <button id="btnRestoreCustomBack" class="btn" type="button">BACK</button>
+          <div class="btn-row compact">
+            <button id="btnRestoreCustomCancel" class="btn" type="button">CANCEL</button>
+            <button id="btnRestoreCustomOverwrite" class="btn btn-green" type="button">OVERWRITE PROFILE</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 3B: RESTORE WHILE CURRENT PROFILE IS DEFAULT (ASK FOR NEW PROFILE NAME) -->
+      <div id="restoreDefaultNameStep" class="restore-confirm-body hidden">
+        <div class="restore-confirm-box">
+          <div id="restoreDefaultQuestion" class="restore-confirm-question">Please provide a name for the new profile</div>
+          <div id="restoreDefaultSummary" class="restore-target-summary"></div>
+          <div class="field">
+            <label for="inputRestoreNewName">New Profile Name (cannot be DEFAULT)</label>
+            <input id="inputRestoreNewName" type="text" maxlength="48" placeholder="e.g. Combat Setup" autocomplete="off" />
+          </div>
+          <div id="restoreNameError" class="inline-form-error hidden"></div>
+        </div>
+
+        <div class="restore-confirm-actions">
+          <button id="btnRestoreDefaultBack" class="btn" type="button">BACK</button>
+          <div class="btn-row compact">
+            <button id="btnRestoreDefaultCancel" class="btn" type="button">CANCEL</button>
+            <button id="btnRestoreDefaultSave" class="btn btn-green" type="button">SAVE &amp; RESTORE</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 3C: NAME CONFLICT WHEN RESTORING FROM DEFAULT -->
+      <div id="restoreConflictStep" class="restore-confirm-body hidden">
+        <div class="restore-confirm-box">
+          <div id="restoreConflictQuestion" class="restore-confirm-question">Profile already exists</div>
+          <div id="restoreConflictSummary" class="restore-target-summary"></div>
+          <label class="restore-backup-check">
+            <input id="chkBackupBeforeConflictOverwrite" type="checkbox" checked />
+            <span id="lblBackupBeforeConflictOverwrite">Back up existing profile before overwriting</span>
+          </label>
+        </div>
+
+        <div class="restore-confirm-actions">
+          <button id="btnRestoreConflictCancel" class="btn btn-danger" type="button">CANCEL CHANGES</button>
+          <div class="btn-row compact">
+            <button id="btnRestoreConflictCreateNew" class="btn btn-cyan" type="button">CREATE NEW PROFILE</button>
+            <button id="btnRestoreConflictOverwrite" class="btn btn-green" type="button">OVERWRITE PROFILE</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ===================== HELP & QUICK-START GUIDE MODAL ===================== -->
   <div id="helpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
     <div class="help-modal-card">
@@ -314,7 +537,7 @@
             <ol class="help-list">
               <li>Connect to Star Citizen at least once so the Bridge fetches &amp; caches the live <code>ListTriggerableActions</code> catalog (cached locally so you can keep editing even when SC is closed).</li>
               <li>Select any of the <b>12 situations</b> or enable the optional <b>Copilot</b> / <b>Gunner</b> seat overrides in the left sidebar.</li>
-              <li>Click <b>PIN</b> (top bar) or <b>MAIN</b> (active section) to cherry-pick controls, click any label to rename it, and use <b>+ ADD SECTION</b> or arrows to organize.</li>
+              <li>Click <b>PIN</b> (top bar) or <b>MAIN</b> (active section) to cherry-pick controls, click <b>★</b> to highlight important buttons (e.g. Eject, Flight Ready, ATC, Landing Gear), click any label to rename it, and drag-and-drop chips to reorder or move between sections.</li>
               <li>Click <b>SAVE &amp; SYNC ALL</b> to save your layout, live-sync every connected iPad/browser over WebSocket, and push to all connected USB Android tablets at once.</li>
             </ol>
           </section>

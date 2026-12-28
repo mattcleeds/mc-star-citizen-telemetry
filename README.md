@@ -16,7 +16,7 @@ A companion **Multi-Function Display (MFD)** and **Touch Controls Deck** for **S
   - **Always-Visible Telemetry**: Top player vitals strip and bottom panel with your active contract/objective & countdown timer, location/jurisdiction, event log, and environment status.
   - **Ship Silhouettes**: Built-in top-down silhouettes for 240+ ships and vehicles inside the shield/hull display.
 - **Touch Controls Deck**:
-  - **MAIN**, **EMOTES**, and **ALL** tabs with a top favourites bar (**Wipe Visor** always pinned first) and long-press support for holdable actions.
+  - **MAIN**, **EMOTES**, and **ALL** tabs with a customizable top favourites bar and long-press support for holdable actions.
   - **Visual Controls Editor** (built into the PC Bridge): Cherry-pick which real Star Citizen actions appear in each situation (including optional dedicated **Copilot** and **Gunner** control layouts), rename button labels, and organize sections. Changes sync live to iPads/browsers and push in one click to USB Android tablets.
 - **Multi-Device Support**: Run any mix of iPads, Android tablets, and browsers at the same time — each screen independently toggles between **MFD** and **CONTROLS**.
 - **Built-in Help & Update Alerts**: The PC Bridge includes a Quick-Start Guide and automatically notifies you when a newer GitHub Release is available.

@@ -41,6 +41,21 @@ class SituationalContextTest {
     }
 
     @Test
+    fun seatTransitionAnimationWithoutVehicleStaysOnFootEvenWithTransientMiningMode() {
+        val transitionFrame = buildFrame(
+            loco = ActorLocomotionState.ACTOR_LOCOMOTION_STATE_SEATED,
+            seatName = "MISC_Starlancer_Pilot_Seat",
+            operatorMode = ActorOperatorMode.ACTOR_OPERATOR_MODE_MINING
+        )
+        val res = SituationalContextResolver.resolve(transitionFrame, onFootCombatActive = false)
+        assertEquals(TopLeftPanelMode.VITALS, res.topLeft)
+        assertEquals(TopRightPanelMode.ON_FOOT_EXPANDED, res.topRight)
+        assertEquals(ControlsSituation.ON_FOOT_EXPLORE, res.controlsSituation)
+        assertEquals("ON FOOT", res.situationBadge)
+        assertTrue(res.isOnFootOrUnknown)
+    }
+
+    @Test
     fun onFootCombatToggleAndGunfireDetectionWork() {
         val peaceful = buildFrame(loco = ActorLocomotionState.ACTOR_LOCOMOTION_STATE_ON_FOOT)
         val firing = buildFrame(

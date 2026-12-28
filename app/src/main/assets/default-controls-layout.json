@@ -1,0 +1,1112 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-28T02:09:32.788Z",
+  "labels": {
+    "v_light_amplification_off": "LAMP OFF",
+    "v_light_amplification_on": "LAMP ON",
+    "v_light_amplification_toggle": "LAMP TGL",
+    "v_lights": "LIGHTS TGL",
+    "headtrack_recenter_device": "HEADTRACK RECENTER",
+    "v_power_toggle_shields": "SHIELDS TGL",
+    "v_power_toggle": "POWER TGL",
+    "v_power_toggle_thrusters": "THRUSTERS TGL",
+    "v_power_toggle_weapons": "WEAPONS TGL",
+    "v_toggle_all_doorlocks": "DOORLOCKS TGL",
+    "v_toggle_all_doors": "ALL DOORS TGL",
+    "v_toggle_landing_system": "LANDING GEAR",
+    "v_toggle_all_portlocks": "PORTLOCKS TGL",
+    "v_ifcs_toggle_gforce_safety": "GSAFE TGL",
+    "pc_pit_inventory": "INVENTORY",
+    "toggleEquipHelmet": "HELMET TGL",
+    "v_ifcs_command_toggle": "COMMAND TGL",
+    "v_ifcs_core_toggle": "CORE TGL",
+    "v_ifcs_stability_toggle": "STABILITY TGL",
+    "v_ifcs_speed_limiter_toggle": "SPEED LIMITER TGL",
+    "v_ifcs_proximity_assist_toggle": "PROXIMITY ASSIST TGL",
+    "v_ifcs_gravity_compensation_toggle": "GRAVITY COMPENSATION TGL",
+    "v_flight_advanced_hud_toggle": "FLIGHT ADVANCED HUD TGL",
+    "hmd_toggle": "HMD TGL",
+    "hmd_theater_mode_toggle": "HMD THEATER MODE TGL",
+    "v_ifcs_vector_decoupling_toggle": "VECTOR DECOUPLING TGL",
+    "v_ifcs_wind_compensation_toggle": "WIND COMPENSATION TGL",
+    "v_vtol_toggle": "VTOL TGL",
+    "v_weapon_gimbals_state_toggle": "WEAPON GIMBALS STATE TGL",
+    "v_weapon_pip_combination_type_toggle": "WEAPON PIP COMBINATION TYPE TGL",
+    "v_weapon_pip_fade_toggle": "WEAPON PIP FADE TGL",
+    "v_weapon_pip_prec_line_toggle": "WEAPON PIP PREC LINE TGL",
+    "v_weapon_staggered_fire_toggle": "WEAPON STAGGERED FIRE TGL",
+    "v_weapon_ui_scale_toggle": "WEAPON UI SCALE TGL",
+    "foip_cyclechannel": "FOIP CYCL CHANNEL",
+    "foip_viewownplayer": "FOIP SELFIE CAM"
+  },
+  "important": [
+    "v_eject",
+    "v_flightready",
+    "v_atc_request",
+    "v_toggle_landing_system",
+    "v_emergency_exit",
+    "v_self_destruct",
+    "v_jettison_volatile_cargo"
+  ],
+  "situations": {
+    "ON_FOOT_EXPLORE": {
+      "enabled": true,
+      "pinned": [
+        "visor_wipe",
+        "toggleEquipHelmet",
+        "toggle_flashlight",
+        "mobiglas",
+        "v_starmap",
+        "pc_pit_inventory",
+        "headtrack_recenter_device"
+      ],
+      "sections": [
+        {
+          "title": "SUIT & UTILITY",
+          "actions": [
+            "foip_cyclechannel",
+            "headtrack_enabled"
+          ]
+        },
+        {
+          "title": "QUICK SOCIAL EMOTES",
+          "actions": [
+            "emote_agree",
+            "emote_attention",
+            "emote_bow",
+            "emote_cheer",
+            "emote_clap",
+            "emote_come",
+            "emote_disagree",
+            "emote_gloat",
+            "emote_greet",
+            "emote_point",
+            "emote_salute",
+            "emote_threaten",
+            "emote_wait",
+            "emote_wave"
+          ]
+        },
+        {
+          "title": "OTHER CONTEXT ACTIONS",
+          "actions": []
+        }
+      ]
+    },
+    "ON_FOOT_COMBAT": {
+      "enabled": true,
+      "pinned": [
+        "visor_wipe",
+        "toggleEquipHelmet",
+        "toggle_flashlight",
+        "mobiglas",
+        "v_starmap",
+        "pc_pit_inventory",
+        "headtrack_recenter_device"
+      ],
+      "sections": [
+        {
+          "title": "TACTICAL TEAM EMOTES",
+          "actions": [
+            "emote_agree",
+            "emote_attention",
+            "emote_disagree",
+            "emote_gloat",
+            "emote_point",
+            "emote_salute",
+            "emote_threaten",
+            "emote_wait"
+          ]
+        },
+        {
+          "title": "SUIT & FIELD UTILITY",
+          "actions": [
+            "foip_cyclechannel",
+            "headtrack_enabled"
+          ]
+        },
+        {
+          "title": "OTHER CONTEXT ACTIONS",
+          "actions": []
+        }
+      ]
+    },
+    "VEHICLE_SCM_COMBAT": {
+      "enabled": true,
+      "pinned": [
+        "visor_wipe",
+        "v_flightready",
+        "v_atc_request",
+        "v_toggle_landing_system",
+        "v_lights",
+        "v_light_amplification_toggle",
+        "v_invoke_ping",
+        "v_toggle_all_doors",
+        "v_toggle_all_doorlocks",
+        "mobiglas",
+        "v_starmap",
+        "v_transform_cycle",
+        "v_atc_loading_area_request",
+        "headtrack_recenter_device",
+        "v_eject"
+      ],
+      "sections": [
+        {
+          "title": "POWER & MASTER MODES",
+          "actions": [
+            "v_master_mode_cycle",
+            "v_operator_mode_cycle_forward",
+            "v_power_toggle",
+            "v_power_toggle_shields",
+            "v_power_toggle_thrusters",
+            "v_power_toggle_weapons"
+          ]
+        },
+        {
+          "title": "WEAPONS & COUNTERMEASURES",
+          "actions": [
+            "v_target_hail",
+            "v_weapon_gimbals_state_toggle",
+            "v_weapon_staggered_fire_toggle",
+            "v_enter_remote_turret_1",
+            "v_enter_remote_turret_2",
+            "v_enter_remote_turret_3",
+            "v_weapon_pip_combination_type_toggle",
+            "v_weapon_pip_fade_toggle",
+            "v_weapon_pip_prec_line_toggle",
+            "v_weapon_pip_toggle_lead_lag",
+            "v_weapon_ui_scale_toggle"
+          ]
+        },
+        {
+          "title": "SCANNING & FLIGHT SYSTEMS",
+          "actions": [
+            "v_set_scan_mode",
+            "v_ifcs_toggle_gforce_safety",
+            "v_ifcs_command_toggle",
+            "v_ifcs_core_toggle",
+            "v_ifcs_gravity_compensation_toggle",
+            "v_ifcs_proximity_assist_toggle",
+            "v_ifcs_reset_gmeter_max",
+            "v_ifcs_speed_limiter_toggle",
+            "v_ifcs_speed_limiter_down",
+            "v_ifcs_speed_limiter_up",
+            "v_ifcs_stability_toggle",
+            "v_ifcs_toggle_esp",
+            "v_ifcs_vector_decoupling_toggle",
+            "v_ifcs_wind_compensation_toggle",
+            "v_ifcs_throttle_swap_mode",
+            "v_ifcs_throttle_set_sticky",
+            "v_ifcs_throttle_set_normal",
+            "v_vtol_toggle",
+            "v_scanning_trigger_scan",
+            "v_inc_scan_focus_level",
+            "v_dec_scan_focus_level"
+          ]
+        },
+        {
+          "title": "OTHER ACTIONS",
+          "actions": [
+            "v_emergency_exit",
+            "v_toggle_docking_request",
+            "v_toggle_all_portlocks",
+            "v_set_flight_mode",
+            "v_set_guns_mode",
+            "v_set_refuel_mode",
+            "v_flight_advanced_hud_toggle",
+            "v_self_destruct"
+          ]
+        }
+      ]
+    },
+    "VEHICLE_MISSILE": {
+      "enabled": true,
+      "pinned": [
+        "visor_wipe",
+        "v_flightready",
+        "v_atc_request",
+        "v_toggle_landing_system",
+        "v_lights",
+        "v_light_amplification_toggle",
+        "v_invoke_ping",
+        "v_toggle_all_doors",
+        "v_toggle_all_doorlocks",
+        "mobiglas",
+        "v_starmap",
+        "v_transform_cycle",
+        "v_atc_loading_area_request",
+        "headtrack_recenter_device",
+        "v_eject"
+      ],
+      "sections": [
+        {
+          "title": "POWER & MASTER MODES",
+          "actions": [
+            "v_master_mode_cycle",
+            "v_operator_mode_cycle_forward",
+            "v_power_toggle",
+            "v_power_toggle_shields",
+            "v_power_toggle_thrusters",
+            "v_power_toggle_weapons"
+          ]
+        },
+        {
+          "title": "MISSILE & ORDNANCE OPS",
+          "actions": [
+            "v_target_hail",
+            "v_weapon_pip_combination_type_toggle",
+            "v_weapon_pip_fade_toggle",
+            "v_weapon_pip_prec_line_toggle",
+            "v_weapon_pip_toggle_lead_lag",
+            "v_weapon_ui_scale_toggle",
+            "v_enter_remote_turret_1",
+            "v_enter_remote_turret_2",
+            "v_enter_remote_turret_3"
+          ]
+        },
+        {
+          "title": "SCANNING & FLIGHT SYSTEMS",
+          "actions": [
+            "v_set_scan_mode",
+            "v_ifcs_toggle_gforce_safety",
+            "v_ifcs_command_toggle",
+            "v_ifcs_core_toggle",
+            "v_ifcs_gravity_compensation_toggle",
+            "v_ifcs_proximity_assist_toggle",
+            "v_ifcs_reset_gmeter_max",
+            "v_ifcs_speed_limiter_toggle",
+            "v_ifcs_speed_limiter_down",
+            "v_ifcs_speed_limiter_up",
+            "v_ifcs_stability_toggle",
+            "v_ifcs_toggle_esp",
+            "v_ifcs_vector_decoupling_toggle",
+            "v_ifcs_wind_compensation_toggle",
+            "v_ifcs_throttle_swap_mode",
+            "v_ifcs_throttle_set_sticky",
+            "v_ifcs_throttle_set_normal",
+            "v_vtol_toggle",
+            "v_scanning_trigger_scan",
+            "v_inc_scan_focus_level",
+            "v_dec_scan_focus_level"
+          ]
+        },
+        {
+          "title": "OTHER ACTIONS",
+          "actions": [
+            "v_emergency_exit",
+            "v_toggle_docking_request",
+            "v_toggle_all_portlocks",
+            "v_set_flight_mode",
+            "v_set_guns_mode",
+            "v_set_refuel_mode",
+            "v_flight_advanced_hud_toggle",
+            "v_self_destruct"
+          ]
+        }
+      ]
+    },
+    "VEHICLE_TURRET": {
+      "enabled": true,
+      "pinned": [
+        "visor_wipe",
+        "v_flightready",
+        "v_atc_request",
+        "v_toggle_landing_system",
+        "v_lights",
+        "v_light_amplification_toggle",
+        "v_invoke_ping",
+        "v_toggle_all_doors",
+        "v_toggle_all_doorlocks",
+        "mobiglas",
+        "v_starmap",
+        "v_transform_cycle",
+        "v_atc_loading_area_request",
+        "headtrack_recenter_device",
+        "v_eject"
+      ],
+      "sections": [
+        {
+          "title": "WEAPONS & COUNTERMEASURES",
+          "actions": [
+            "v_weapon_gimbals_state_toggle",
+            "v_weapon_staggered_fire_toggle",
+            "v_target_hail",
+            "v_enter_remote_turret_1",
+            "v_enter_remote_turret_2",
+            "v_enter_remote_turret_3",
+            "v_weapon_pip_combination_type_toggle",
+            "v_weapon_pip_fade_toggle",
+            "v_weapon_pip_prec_line_toggle",
+            "v_weapon_pip_toggle_lead_lag",
+            "v_weapon_ui_scale_toggle"
+          ]
+        },
+        {
+          "title": "POWER & MASTER MODES",
+          "actions": [
+            "v_master_mode_cycle",
+            "v_operator_mode_cycle_forward",
+            "v_power_toggle",
+            "v_power_toggle_shields",
+            "v_power_toggle_thrusters",
+            "v_power_toggle_weapons"
+          ]
+        },
+        {
+          "title": "SCANNING & FLIGHT SYSTEMS",
+          "actions": [
+            "v_set_scan_mode",
+            "v_ifcs_toggle_gforce_safety",
+            "v_ifcs_command_toggle",
+            "v_ifcs_core_toggle",
+            "v_ifcs_gravity_compensation_toggle",
+            "v_ifcs_proximity_assist_toggle",
+            "v_ifcs_reset_gmeter_max",
+            "v_ifcs_speed_limiter_toggle",
+            "v_ifcs_speed_limiter_down",
+            "v_ifcs_speed_limiter_up",
+            "v_ifcs_stability_toggle",
+            "v_ifcs_toggle_esp",
+            "v_ifcs_vector_decoupling_toggle",
+            "v_ifcs_wind_compensation_toggle",
+            "v_ifcs_throttle_swap_mode",
+            "v_ifcs_throttle_set_sticky",
+            "v_ifcs_throttle_set_normal",
+            "v_vtol_toggle",
+            "v_scanning_trigger_scan",
+            "v_inc_scan_focus_level",
+            "v_dec_scan_focus_level"
+          ]
+        },
+        {
+          "title": "OTHER ACTIONS",
+          "actions": [
+            "v_emergency_exit",
+            "v_toggle_docking_request",
+            "v_toggle_all_portlocks",
+            "v_set_flight_mode",
+            "v_set_guns_mode",
+            "v_set_refuel_mode",
+            "v_flight_advanced_hud_toggle",
+            "v_self_destruct"
+          ]
+        }
+      ]
+    },
+    "VEHICLE_NAV": {
+      "enabled": true,
+      "pinned": [
+        "visor_wipe",
+        "v_flightready",
+        "v_atc_request",
+        "v_toggle_landing_system",
+        "v_lights",
+        "v_light_amplification_toggle",
+        "v_invoke_ping",
+        "v_toggle_all_doors",
+        "v_toggle_all_doorlocks",
+        "mobiglas",
+        "v_starmap",
+        "v_transform_cycle",
+        "v_atc_loading_area_request",
+        "headtrack_recenter_device",
+        "v_eject"
+      ],
+      "sections": [
+        {
+          "title": "POWER & MASTER MODES",
+          "actions": [
+            "v_master_mode_cycle",
+            "v_operator_mode_cycle_forward",
+            "v_power_toggle",
+            "v_power_toggle_shields",
+            "v_power_toggle_thrusters"
+          ]
+        },
+        {
+          "title": "QUANTUM & JUMP",
+          "actions": [
+            "v_set_quantum_mode",
+            "v_toggle_qdrive_engagement"
+          ]
+        },
+        {
+          "title": "SCANNING & FLIGHT SYSTEMS",
+          "actions": [
+            "v_set_scan_mode",
+            "v_scanning_trigger_scan",
+            "v_inc_scan_focus_level",
+            "v_dec_scan_focus_level",
+            "v_ifcs_vector_decoupling_toggle",
+            "v_vtol_toggle",
+            "v_ifcs_toggle_esp",
+            "v_ifcs_toggle_gforce_safety",
+            "v_ifcs_stability_toggle",
+            "v_ifcs_proximity_assist_toggle",
+            "v_ifcs_gravity_compensation_toggle",
+            "v_ifcs_wind_compensation_toggle",
+            "v_ifcs_command_toggle",
+            "v_ifcs_core_toggle",
+            "v_ifcs_reset_gmeter_max",
+            "v_ifcs_speed_limiter_toggle",
+            "v_ifcs_speed_limiter_down",
+            "v_ifcs_speed_limiter_up",
+            "v_ifcs_throttle_swap_mode",
+            "v_ifcs_throttle_set_sticky",
+            "v_ifcs_throttle_set_normal"
+          ]
+        },
+        {
+          "title": "OTHER ACTIONS",
+          "actions": [
+            "v_emergency_exit",
+            "v_toggle_all_portlocks",
+            "v_enter_remote_turret_1",
+            "v_enter_remote_turret_2",
+            "v_enter_remote_turret_3",
+            "v_operator_mode_cycle_back",
+            "v_set_flight_mode",
+            "v_set_guns_mode",
+            "v_set_refuel_mode",
+            "v_toggle_docking_request",
+            "v_flight_advanced_hud_toggle",
+            "v_self_destruct"
+          ]
+        }
+      ]
+    },
+    "VEHICLE_SCANNING": {
+      "enabled": true,
+      "pinned": [
+        "visor_wipe",
+        "v_flightready",
+        "v_atc_request",
+        "v_toggle_landing_system",
+        "v_lights",
+        "v_light_amplification_toggle",
+        "v_invoke_ping",
+        "v_toggle_all_doors",
+        "v_toggle_all_doorlocks",
+        "mobiglas",
+        "v_starmap",
+        "v_transform_cycle",
+        "v_atc_loading_area_request",
+        "headtrack_recenter_device",
+        "v_eject"
+      ],
+      "sections": [
+        {
+          "title": "POWER & MASTER MODES",
+          "actions": [
+            "v_master_mode_cycle",
+            "v_operator_mode_cycle_forward",
+            "v_power_toggle",
+            "v_power_toggle_shields",
+            "v_power_toggle_thrusters"
+          ]
+        },
+        {
+          "title": "SCANNING & FLIGHT SYSTEMS",
+          "actions": [
+            "v_set_scan_mode",
+            "v_scanning_trigger_scan",
+            "v_inc_scan_focus_level",
+            "v_dec_scan_focus_level",
+            "v_ifcs_vector_decoupling_toggle",
+            "v_vtol_toggle",
+            "v_ifcs_toggle_esp",
+            "v_ifcs_toggle_gforce_safety",
+            "v_ifcs_stability_toggle",
+            "v_ifcs_proximity_assist_toggle",
+            "v_ifcs_gravity_compensation_toggle",
+            "v_ifcs_wind_compensation_toggle",
+            "v_ifcs_command_toggle",
+            "v_ifcs_core_toggle",
+            "v_ifcs_reset_gmeter_max",
+            "v_ifcs_speed_limiter_toggle",
+            "v_ifcs_speed_limiter_down",
+            "v_ifcs_speed_limiter_up",
+            "v_ifcs_throttle_swap_mode",
+            "v_ifcs_throttle_set_sticky",
+            "v_ifcs_throttle_set_normal"
+          ]
+        },
+        {
+          "title": "OTHER ACTIONS",
+          "actions": [
+            "v_emergency_exit",
+            "v_target_hail",
+            "v_toggle_docking_request",
+            "v_toggle_all_portlocks",
+            "v_enter_remote_turret_1",
+            "v_enter_remote_turret_2",
+            "v_enter_remote_turret_3",
+            "v_set_flight_mode",
+            "v_set_guns_mode",
+            "v_set_refuel_mode",
+            "v_flight_advanced_hud_toggle",
+            "v_weapon_pip_combination_type_toggle",
+            "v_weapon_pip_fade_toggle",
+            "v_weapon_pip_prec_line_toggle",
+            "v_weapon_pip_toggle_lead_lag",
+            "v_weapon_ui_scale_toggle",
+            "v_self_destruct"
+          ]
+        }
+      ]
+    },
+    "VEHICLE_MINING": {
+      "enabled": true,
+      "pinned": [
+        "visor_wipe",
+        "v_flightready",
+        "v_atc_request",
+        "v_toggle_landing_system",
+        "v_lights",
+        "v_light_amplification_toggle",
+        "v_invoke_ping",
+        "v_toggle_all_doors",
+        "v_toggle_all_doorlocks",
+        "mobiglas",
+        "v_starmap",
+        "v_transform_cycle",
+        "v_atc_loading_area_request",
+        "headtrack_recenter_device",
+        "v_eject"
+      ],
+      "sections": [
+        {
+          "title": "POWER & MASTER MODES",
+          "actions": [
+            "v_master_mode_cycle",
+            "v_operator_mode_cycle_forward",
+            "v_power_toggle",
+            "v_power_toggle_shields",
+            "v_power_toggle_thrusters"
+          ]
+        },
+        {
+          "title": "MINING OPERATIONS",
+          "actions": [
+            "v_set_mining_mode",
+            "v_toggle_mining_laser_type",
+            "v_mining_use_consumable1",
+            "v_mining_use_consumable2",
+            "v_mining_use_consumable3",
+            "v_mining_use_permanent_modifier",
+            "v_jettison_volatile_cargo"
+          ]
+        },
+        {
+          "title": "SCANNING & FLIGHT SYSTEMS",
+          "actions": [
+            "v_set_scan_mode",
+            "v_scanning_trigger_scan",
+            "v_inc_scan_focus_level",
+            "v_dec_scan_focus_level",
+            "v_ifcs_vector_decoupling_toggle",
+            "v_vtol_toggle",
+            "v_ifcs_toggle_esp",
+            "v_ifcs_toggle_gforce_safety",
+            "v_ifcs_stability_toggle",
+            "v_ifcs_proximity_assist_toggle",
+            "v_ifcs_gravity_compensation_toggle",
+            "v_ifcs_wind_compensation_toggle",
+            "v_ifcs_command_toggle",
+            "v_ifcs_core_toggle",
+            "v_ifcs_reset_gmeter_max",
+            "v_ifcs_speed_limiter_toggle",
+            "v_ifcs_speed_limiter_down",
+            "v_ifcs_speed_limiter_up",
+            "v_ifcs_throttle_swap_mode",
+            "v_ifcs_throttle_set_sticky",
+            "v_ifcs_throttle_set_normal"
+          ]
+        },
+        {
+          "title": "OTHER ACTIONS",
+          "actions": [
+            "v_emergency_exit",
+            "v_target_hail",
+            "v_toggle_docking_request",
+            "v_toggle_all_portlocks",
+            "v_enter_remote_turret_1",
+            "v_enter_remote_turret_2",
+            "v_enter_remote_turret_3",
+            "v_set_flight_mode",
+            "v_set_guns_mode",
+            "v_set_refuel_mode",
+            "v_flight_advanced_hud_toggle",
+            "v_weapon_pip_combination_type_toggle",
+            "v_weapon_pip_fade_toggle",
+            "v_weapon_pip_prec_line_toggle",
+            "v_weapon_pip_toggle_lead_lag",
+            "v_weapon_ui_scale_toggle",
+            "v_self_destruct"
+          ]
+        }
+      ]
+    },
+    "VEHICLE_SALVAGE": {
+      "enabled": true,
+      "pinned": [
+        "visor_wipe",
+        "v_flightready",
+        "v_atc_request",
+        "v_toggle_landing_system",
+        "v_lights",
+        "v_light_amplification_toggle",
+        "v_invoke_ping",
+        "v_toggle_all_doors",
+        "v_toggle_all_doorlocks",
+        "mobiglas",
+        "v_starmap",
+        "v_transform_cycle",
+        "v_atc_loading_area_request",
+        "headtrack_recenter_device",
+        "v_eject"
+      ],
+      "sections": [
+        {
+          "title": "POWER & MASTER MODES",
+          "actions": [
+            "v_master_mode_cycle",
+            "v_operator_mode_cycle_forward",
+            "v_power_toggle",
+            "v_power_toggle_shields",
+            "v_power_toggle_thrusters"
+          ]
+        },
+        {
+          "title": "SALVAGE OPERATIONS",
+          "actions": [
+            "v_set_salvage_mode",
+            "v_salvage_toggle_gimbal_mode",
+            "v_salvage_reset_gimbal",
+            "v_salvage_increase_beam_spacing",
+            "v_salvage_decrease_beam_spacing",
+            "v_salvage_toggle_beam_spacing_axis",
+            "v_salvage_focus_all_heads",
+            "v_salvage_focus_left",
+            "v_salvage_focus_right",
+            "v_salvage_focus_fracture",
+            "v_salvage_focus_disintegrate",
+            "v_salvage_cycle_modifiers_focused",
+            "v_salvage_cycle_modifiers_left",
+            "v_salvage_cycle_modifiers_right",
+            "v_salvage_cycle_modifiers_structural",
+            "tractor_beam_vehicle_increase_distance",
+            "tractor_beam_vehicle_decrease_distance"
+          ]
+        },
+        {
+          "title": "SCANNING & FLIGHT SYSTEMS",
+          "actions": [
+            "v_set_scan_mode",
+            "v_scanning_trigger_scan",
+            "v_inc_scan_focus_level",
+            "v_dec_scan_focus_level",
+            "v_ifcs_vector_decoupling_toggle",
+            "v_vtol_toggle",
+            "v_ifcs_toggle_esp",
+            "v_ifcs_toggle_gforce_safety",
+            "v_ifcs_stability_toggle",
+            "v_ifcs_proximity_assist_toggle",
+            "v_ifcs_gravity_compensation_toggle",
+            "v_ifcs_wind_compensation_toggle",
+            "v_ifcs_command_toggle",
+            "v_ifcs_core_toggle",
+            "v_ifcs_reset_gmeter_max",
+            "v_ifcs_speed_limiter_toggle",
+            "v_ifcs_speed_limiter_down",
+            "v_ifcs_speed_limiter_up",
+            "v_ifcs_throttle_swap_mode",
+            "v_ifcs_throttle_set_sticky",
+            "v_ifcs_throttle_set_normal"
+          ]
+        },
+        {
+          "title": "OTHER ACTIONS",
+          "actions": [
+            "v_emergency_exit",
+            "v_target_hail",
+            "v_toggle_docking_request",
+            "v_toggle_all_portlocks",
+            "v_enter_remote_turret_1",
+            "v_enter_remote_turret_2",
+            "v_enter_remote_turret_3",
+            "v_set_flight_mode",
+            "v_set_guns_mode",
+            "v_set_refuel_mode",
+            "v_flight_advanced_hud_toggle",
+            "v_weapon_pip_combination_type_toggle",
+            "v_weapon_pip_fade_toggle",
+            "v_weapon_pip_prec_line_toggle",
+            "v_weapon_pip_toggle_lead_lag",
+            "v_weapon_ui_scale_toggle",
+            "v_self_destruct"
+          ]
+        }
+      ]
+    },
+    "VEHICLE_REFUEL": {
+      "enabled": true,
+      "pinned": [
+        "visor_wipe",
+        "v_flightready",
+        "v_atc_request",
+        "v_toggle_landing_system",
+        "v_lights",
+        "v_light_amplification_toggle",
+        "v_invoke_ping",
+        "v_toggle_all_doors",
+        "v_toggle_all_doorlocks",
+        "mobiglas",
+        "v_starmap",
+        "v_transform_cycle",
+        "v_atc_loading_area_request",
+        "headtrack_recenter_device",
+        "v_eject"
+      ],
+      "sections": [
+        {
+          "title": "POWER & MASTER MODES",
+          "actions": [
+            "v_master_mode_cycle",
+            "v_operator_mode_cycle_forward",
+            "v_power_toggle",
+            "v_power_toggle_shields",
+            "v_power_toggle_thrusters"
+          ]
+        },
+        {
+          "title": "REFUEL & FLIGHT SYSTEMS",
+          "actions": [
+            "v_ifcs_vector_decoupling_toggle",
+            "v_vtol_toggle",
+            "v_ifcs_toggle_esp",
+            "v_ifcs_toggle_gforce_safety",
+            "v_ifcs_stability_toggle",
+            "v_ifcs_proximity_assist_toggle",
+            "v_ifcs_gravity_compensation_toggle",
+            "v_ifcs_wind_compensation_toggle",
+            "v_ifcs_command_toggle",
+            "v_ifcs_core_toggle",
+            "v_ifcs_reset_gmeter_max",
+            "v_ifcs_speed_limiter_toggle",
+            "v_ifcs_speed_limiter_down",
+            "v_ifcs_speed_limiter_up",
+            "v_ifcs_throttle_swap_mode",
+            "v_ifcs_throttle_set_sticky",
+            "v_ifcs_throttle_set_normal"
+          ]
+        },
+        {
+          "title": "OTHER ACTIONS",
+          "actions": [
+            "v_emergency_exit",
+            "v_target_hail",
+            "v_toggle_docking_request",
+            "v_toggle_all_portlocks",
+            "v_set_flight_mode",
+            "v_set_guns_mode",
+            "v_set_refuel_mode",
+            "v_flight_advanced_hud_toggle",
+            "v_enter_remote_turret_1",
+            "v_enter_remote_turret_2",
+            "v_enter_remote_turret_3",
+            "v_weapon_pip_combination_type_toggle",
+            "v_weapon_pip_fade_toggle",
+            "v_weapon_pip_prec_line_toggle",
+            "v_weapon_pip_toggle_lead_lag",
+            "v_weapon_ui_scale_toggle",
+            "v_self_destruct"
+          ]
+        }
+      ]
+    },
+    "VEHICLE_GROUND": {
+      "enabled": true,
+      "pinned": [
+        "visor_wipe",
+        "v_flightready",
+        "v_atc_request",
+        "v_toggle_landing_system",
+        "v_lights",
+        "v_light_amplification_toggle",
+        "v_invoke_ping",
+        "v_toggle_all_doors",
+        "v_toggle_all_doorlocks",
+        "mobiglas",
+        "v_starmap",
+        "v_transform_cycle",
+        "v_atc_loading_area_request",
+        "headtrack_recenter_device",
+        "v_eject"
+      ],
+      "sections": [
+        {
+          "title": "POWER & MASTER MODES",
+          "actions": [
+            "v_master_mode_cycle",
+            "v_operator_mode_cycle_forward",
+            "v_power_toggle",
+            "v_power_toggle_shields",
+            "v_power_toggle_thrusters",
+            "v_power_toggle_weapons"
+          ]
+        },
+        {
+          "title": "WEAPONS & COUNTERMEASURES",
+          "actions": [
+            "v_target_hail",
+            "v_weapon_gimbals_state_toggle",
+            "v_weapon_staggered_fire_toggle",
+            "v_enter_remote_turret_1",
+            "v_enter_remote_turret_2",
+            "v_enter_remote_turret_3",
+            "v_weapon_pip_combination_type_toggle",
+            "v_weapon_pip_fade_toggle",
+            "v_weapon_pip_prec_line_toggle",
+            "v_weapon_pip_toggle_lead_lag",
+            "v_weapon_ui_scale_toggle"
+          ]
+        },
+        {
+          "title": "SCANNING & FLIGHT SYSTEMS",
+          "actions": [
+            "v_ifcs_proximity_assist_toggle",
+            "v_ifcs_reset_gmeter_max",
+            "v_ifcs_speed_limiter_toggle",
+            "v_ifcs_speed_limiter_down",
+            "v_ifcs_speed_limiter_up",
+            "v_ifcs_throttle_swap_mode",
+            "v_ifcs_throttle_set_sticky",
+            "v_ifcs_throttle_set_normal",
+            "v_scanning_trigger_scan",
+            "v_inc_scan_focus_level",
+            "v_dec_scan_focus_level"
+          ]
+        },
+        {
+          "title": "OTHER ACTIONS",
+          "actions": [
+            "v_emergency_exit",
+            "v_toggle_docking_request",
+            "v_toggle_all_portlocks",
+            "v_flight_advanced_hud_toggle",
+            "v_self_destruct"
+          ]
+        }
+      ]
+    },
+    "VEHICLE_GRAVLEV": {
+      "enabled": true,
+      "pinned": [
+        "visor_wipe",
+        "v_flightready",
+        "v_atc_request",
+        "v_toggle_landing_system",
+        "v_lights",
+        "v_light_amplification_toggle",
+        "v_invoke_ping",
+        "v_toggle_all_doors",
+        "v_toggle_all_doorlocks",
+        "mobiglas",
+        "v_starmap",
+        "v_transform_cycle",
+        "v_atc_loading_area_request",
+        "headtrack_recenter_device",
+        "v_eject"
+      ],
+      "sections": [
+        {
+          "title": "POWER & MASTER MODES",
+          "actions": [
+            "v_master_mode_cycle",
+            "v_operator_mode_cycle_forward",
+            "v_power_toggle",
+            "v_power_toggle_shields",
+            "v_power_toggle_thrusters",
+            "v_power_toggle_weapons"
+          ]
+        },
+        {
+          "title": "WEAPONS & COUNTERMEASURES",
+          "actions": [
+            "v_target_hail",
+            "v_weapon_gimbals_state_toggle",
+            "v_weapon_staggered_fire_toggle",
+            "v_enter_remote_turret_1",
+            "v_enter_remote_turret_2",
+            "v_enter_remote_turret_3",
+            "v_weapon_pip_combination_type_toggle",
+            "v_weapon_pip_fade_toggle",
+            "v_weapon_pip_prec_line_toggle",
+            "v_weapon_pip_toggle_lead_lag",
+            "v_weapon_ui_scale_toggle"
+          ]
+        },
+        {
+          "title": "SCANNING & FLIGHT SYSTEMS",
+          "actions": [
+            "v_set_scan_mode",
+            "v_ifcs_toggle_gforce_safety",
+            "v_ifcs_command_toggle",
+            "v_ifcs_core_toggle",
+            "v_ifcs_gravity_compensation_toggle",
+            "v_ifcs_proximity_assist_toggle",
+            "v_ifcs_reset_gmeter_max",
+            "v_ifcs_speed_limiter_toggle",
+            "v_ifcs_speed_limiter_down",
+            "v_ifcs_speed_limiter_up",
+            "v_ifcs_stability_toggle",
+            "v_ifcs_toggle_esp",
+            "v_ifcs_vector_decoupling_toggle",
+            "v_ifcs_wind_compensation_toggle",
+            "v_ifcs_throttle_swap_mode",
+            "v_ifcs_throttle_set_sticky",
+            "v_ifcs_throttle_set_normal",
+            "v_vtol_toggle",
+            "v_scanning_trigger_scan",
+            "v_inc_scan_focus_level",
+            "v_dec_scan_focus_level"
+          ]
+        },
+        {
+          "title": "OTHER ACTIONS",
+          "actions": [
+            "v_emergency_exit",
+            "v_toggle_docking_request",
+            "v_toggle_all_portlocks",
+            "v_set_flight_mode",
+            "v_set_guns_mode",
+            "v_set_refuel_mode",
+            "v_flight_advanced_hud_toggle",
+            "v_self_destruct"
+          ]
+        }
+      ]
+    },
+    "VEHICLE_GUNNER": {
+      "enabled": true,
+      "pinned": [
+        "visor_wipe",
+        "v_flightready",
+        "v_atc_request",
+        "v_toggle_landing_system",
+        "v_lights",
+        "v_light_amplification_toggle",
+        "v_invoke_ping",
+        "v_toggle_all_doors",
+        "v_toggle_all_doorlocks",
+        "mobiglas",
+        "v_starmap",
+        "v_transform_cycle",
+        "v_atc_loading_area_request",
+        "headtrack_recenter_device",
+        "v_eject"
+      ],
+      "sections": [
+        {
+          "title": "WEAPONS & COUNTERMEASURES",
+          "actions": [
+            "v_weapon_gimbals_state_toggle",
+            "v_weapon_staggered_fire_toggle",
+            "v_target_hail",
+            "v_enter_remote_turret_1",
+            "v_enter_remote_turret_2",
+            "v_enter_remote_turret_3",
+            "v_weapon_pip_combination_type_toggle",
+            "v_weapon_pip_fade_toggle",
+            "v_weapon_pip_prec_line_toggle",
+            "v_weapon_pip_toggle_lead_lag",
+            "v_weapon_ui_scale_toggle"
+          ]
+        },
+        {
+          "title": "POWER & MASTER MODES",
+          "actions": [
+            "v_operator_mode_cycle_forward",
+            "v_power_toggle",
+            "v_power_toggle_shields",
+            "v_power_toggle_thrusters",
+            "v_power_toggle_weapons"
+          ]
+        },
+        {
+          "title": "OTHER ACTIONS",
+          "actions": [
+            "v_emergency_exit",
+            "v_toggle_docking_request",
+            "v_toggle_all_portlocks",
+            "v_set_flight_mode",
+            "v_set_guns_mode",
+            "v_set_refuel_mode",
+            "v_self_destruct"
+          ]
+        }
+      ]
+    },
+    "VEHICLE_COPILOT": {
+      "enabled": true,
+      "pinned": [
+        "visor_wipe",
+        "v_flightready",
+        "v_atc_request",
+        "v_toggle_landing_system",
+        "v_lights",
+        "v_light_amplification_toggle",
+        "v_invoke_ping",
+        "v_toggle_all_doors",
+        "v_toggle_all_doorlocks",
+        "mobiglas",
+        "v_starmap",
+        "v_transform_cycle",
+        "v_atc_loading_area_request",
+        "headtrack_recenter_device",
+        "v_eject"
+      ],
+      "sections": [
+        {
+          "title": "WEAPONS & COUNTERMEASURES",
+          "actions": [
+            "v_weapon_gimbals_state_toggle",
+            "v_weapon_staggered_fire_toggle",
+            "v_target_hail",
+            "v_enter_remote_turret_1",
+            "v_enter_remote_turret_2",
+            "v_enter_remote_turret_3",
+            "v_weapon_pip_combination_type_toggle",
+            "v_weapon_pip_fade_toggle",
+            "v_weapon_pip_prec_line_toggle",
+            "v_weapon_pip_toggle_lead_lag",
+            "v_weapon_ui_scale_toggle"
+          ]
+        },
+        {
+          "title": "POWER & MASTER MODES",
+          "actions": [
+            "v_operator_mode_cycle_forward",
+            "v_power_toggle",
+            "v_power_toggle_shields",
+            "v_power_toggle_thrusters",
+            "v_power_toggle_weapons"
+          ]
+        },
+        {
+          "title": "OTHER ACTIONS",
+          "actions": [
+            "v_emergency_exit",
+            "v_toggle_docking_request",
+            "v_toggle_all_portlocks",
+            "v_set_flight_mode",
+            "v_set_guns_mode",
+            "v_set_refuel_mode",
+            "v_self_destruct"
+          ]
+        }
+      ]
+    }
+  }
+}

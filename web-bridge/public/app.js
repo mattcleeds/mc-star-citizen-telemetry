@@ -3,6 +3,7 @@
 
   const {
     TelemetryFormatters,
+    resolveActionToggleState,
     isSeatedInVehicle,
     hasOnFootGunfire,
     resolveSituational,
@@ -43,6 +44,7 @@
 
   let lastBuiltPinnedKey = '';
   let lastBuiltControlsKey = '';
+  let actionFeedbackTimer = null;
   let lastEventsFingerprint = '';
   let ws = null;
   let wsRetryTimer = null;
@@ -256,24 +258,36 @@
     }
   }
 
+  function showControlsFeedbackMessage(message, colorVar) {
+    const el = $('tvControlsFeedback');
+    el.textContent = message;
+    el.style.color = colorVar;
+    if (actionFeedbackTimer) clearTimeout(actionFeedbackTimer);
+    actionFeedbackTimer = setTimeout(() => {
+      actionFeedbackTimer = null;
+      el.textContent = '';
+    }, 3000);
+  }
+
   function renderActionFeedback(res) {
     if (!res) return;
-    const label = TelemetryFormatters.formatActionLabel(res.actionName);
+    const customLbl = controlsLayout && controlsLayout.labels && typeof controlsLayout.labels[res.actionName] === 'string'
+      ? controlsLayout.labels[res.actionName].trim()
+      : '';
+    const label = customLbl || TelemetryFormatters.formatActionLabel(res.actionName);
     const statusTxt = TelemetryFormatters.formatTriggerStatus(res.status);
     const detail = res.message ? ` — ${res.message}` : '';
-    const el = $('tvControlsFeedback');
-    el.textContent = `${label}: ${statusTxt}${detail}`;
+    let colorVar = 'var(--red)';
     if (res.status === 'TRIGGER_GAME_ACTION_STATUS_OK') {
-      el.style.color = 'var(--green)';
+      colorVar = 'var(--green)';
     } else if ([
       'TRIGGER_GAME_ACTION_STATUS_RATE_LIMITED',
       'TRIGGER_GAME_ACTION_STATUS_FILTERED',
       'TRIGGER_GAME_ACTION_STATUS_MAP_INACTIVE'
     ].includes(res.status)) {
-      el.style.color = 'var(--amber)';
-    } else {
-      el.style.color = 'var(--red)';
+      colorVar = 'var(--amber)';
     }
+    showControlsFeedbackMessage(`${label}: ${statusTxt}${detail}`, colorVar);
   }
 
   // ===================== MFD RENDERING =====================
@@ -303,6 +317,12 @@
     });
   }
 
+  function vitalColor(ratio, normalColor) {
+    if (ratio <= 0.30) return 'var(--red)';
+    if (ratio <= 0.50) return 'var(--amber)';
+    return normalColor;
+  }
+
   function renderFixedPlayerStrip(actor, game) {
     const vitals = actor && actor.vitals ? actor.vitals : null;
     const aState = actor && actor.state ? actor.state : null;
@@ -316,13 +336,13 @@
       const hr = vitals.heart_rate || 0;
 
       setStripMetric('stripHealthWrap', 'tvStripHealth', TelemetryFormatters.formatPercent(hp),
-        hp < 0.35 ? 'var(--red)' : (hp < 0.7 ? 'var(--amber)' : 'var(--green)'));
+        vitalColor(hp, 'var(--green)'));
       setStripMetric('stripO2Wrap', 'tvStripO2', TelemetryFormatters.formatPercent(o2),
-        o2 < 0.30 ? 'var(--red)' : 'var(--cyan)');
+        vitalColor(o2, 'var(--cyan)'));
       setStripMetric('stripHydrationWrap', 'tvStripHydration', TelemetryFormatters.formatPercent(hyd),
-        hyd < 0.25 ? 'var(--amber)' : 'var(--cyan)');
+        vitalColor(hyd, 'var(--cyan)'));
       setStripMetric('stripNutritionWrap', 'tvStripNutrition', TelemetryFormatters.formatPercent(nut),
-        nut < 0.25 ? 'var(--amber)' : 'var(--green)');
+        vitalColor(nut, 'var(--green)'));
       setStripMetric('stripTempWrap', 'tvStripTemp', `${bodyTemp.toFixed(1)}°`,
         (bodyTemp < 35 || bodyTemp > 39) ? 'var(--amber)' : 'var(--green)');
       setStripMetric('stripHeartWrap', 'tvStripHeart', `${Math.round(hr)}`,
@@ -413,10 +433,10 @@
         const thirst = gaugeRatio(vitals.thirst && vitals.thirst.current, vitals.thirst && vitals.thirst.max);
         const hunger = gaugeRatio(vitals.hunger && vitals.hunger.current, vitals.hunger && vitals.hunger.max);
 
-        setGauge('barTlHealth', 'HEALTH', TelemetryFormatters.formatPercent(hp), hp, hp < 0.35 ? 'var(--red)' : 'var(--green)');
-        setGauge('barTlOxygen', 'OXYGEN', TelemetryFormatters.formatPercent(o2), o2, o2 < 0.25 ? 'var(--red)' : 'var(--cyan)');
-        setGauge('barTlHydration', 'HYDRATION', TelemetryFormatters.formatPercent(thirst), thirst, thirst < 0.25 ? 'var(--amber)' : 'var(--cyan)');
-        setGauge('barTlNutrition', 'NUTRITION', TelemetryFormatters.formatPercent(hunger), hunger, hunger < 0.25 ? 'var(--amber)' : 'var(--green)');
+        setGauge('barTlHealth', 'HEALTH', TelemetryFormatters.formatPercent(hp), hp, vitalColor(hp, 'var(--green)'));
+        setGauge('barTlOxygen', 'OXYGEN', TelemetryFormatters.formatPercent(o2), o2, vitalColor(o2, 'var(--cyan)'));
+        setGauge('barTlHydration', 'HYDRATION', TelemetryFormatters.formatPercent(thirst), thirst, vitalColor(thirst, 'var(--cyan)'));
+        setGauge('barTlNutrition', 'NUTRITION', TelemetryFormatters.formatPercent(hunger), hunger, vitalColor(hunger, 'var(--green)'));
 
         const hr = vitals.heart_rate || 0;
         $('pillTlHeartRate').textContent = `${Math.round(hr)} BPM`;
@@ -1368,7 +1388,47 @@
         clearTimeout(holdTimer);
         holdTimer = null;
       }
+      btn.classList.remove('holding-arm');
     };
+
+    if (spec.requireHoldMs > 0) {
+      // Safety-gated hold-to-trigger button (e.g. SELF DESTRUCT):
+      // Must be held continuously for requireHoldMs (1.5s) before triggering; releasing early cancels.
+      let pointerActive = false;
+      btn.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        pointerActive = true;
+        heldFired = false;
+        btn.classList.add('holding-arm');
+        holdTimer = setTimeout(() => {
+          holdTimer = null;
+          if (!pointerActive) return;
+          heldFired = true;
+          pointerActive = false;
+          btn.classList.remove('holding-arm');
+          triggerAction(spec.actionName, null);
+        }, spec.requireHoldMs);
+      });
+
+      btn.addEventListener('pointerup', () => {
+        const wasActive = pointerActive;
+        pointerActive = false;
+        clearHold();
+        if (wasActive && !heldFired) {
+          const secs = (spec.requireHoldMs / 1000).toFixed(1).replace(/\.0$/, '');
+          showControlsFeedbackMessage(`${spec.label}: HOLD ${secs}s TO TRIGGER`, 'var(--amber)');
+        }
+      });
+
+      const cancelSafetyHold = () => {
+        pointerActive = false;
+        clearHold();
+      };
+      btn.addEventListener('pointercancel', cancelSafetyHold);
+      btn.addEventListener('pointerleave', cancelSafetyHold);
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+      return;
+    }
 
     btn.addEventListener('pointerdown', (e) => {
       if (e.button !== undefined && e.button !== 0) return;
@@ -1397,9 +1457,6 @@
     const frame = latestSnapshot.frame;
     const situational = resolveSituational(frame, onFootCombatActive);
 
-    $('tvControlsSituation').textContent = situational.situationBadge;
-    setTone($('tvControlsSituation'), situational.controlsSituation === 'ON_FOOT_COMBAT' ? 'red' : 'cyan');
-
     const showCombatToggle = situational.isOnFootOrUnknown && controlsSubPage === 'MAIN';
     const combatBtn = $('btnOnFootCombatToggle');
     combatBtn.classList.toggle('hidden', !showCombatToggle);
@@ -1408,7 +1465,7 @@
       setTone(combatBtn, onFootCombatActive ? 'red' : 'off');
     }
 
-    const actionsKey = `${actionsState.loading}|${actionsState.error || ''}|${(actionsState.actions || []).length}|${controlsLayout.updatedAt || ''}`;
+    const actionsKey = `${actionsState.loading}|${actionsState.error || ''}|${(actionsState.actions || []).length}|${controlsLayout.updatedAt || ''}|${(controlsLayout.important || []).join(',')}`;
     const pinnedKey = `${situational.controlsSituation}|${situational.seatRole}|${actionsKey}`;
     if (forceRebuild || pinnedKey !== lastBuiltPinnedKey) {
       lastBuiltPinnedKey = pinnedKey;
@@ -1418,8 +1475,14 @@
       for (const spec of pinned) {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'pinned-btn' + (spec.highlighted ? ' highlighted' : '') + (spec.holdable ? ' holdable' : '');
-        btn.textContent = spec.holdable ? `${spec.label} [H]` : spec.label;
+        btn.dataset.actionName = spec.actionName;
+        btn.className = 'pinned-btn' +
+          (spec.important ? ' important' : '') +
+          (spec.holdable ? ' holdable' : '') +
+          (spec.requireHoldMs > 0 ? ' safety-hold' : '');
+        btn.textContent = spec.requireHoldMs > 0
+          ? `${spec.label} [HOLD]`
+          : (spec.holdable ? `${spec.label} [H]` : spec.label);
         bindActionButton(btn, spec);
         container.appendChild(btn);
       }
@@ -1433,6 +1496,7 @@
 
       if (actionsState.loading) {
         container.innerHTML = '<div class="ctrl-empty-msg">Loading triggerable actions from Star Citizen...</div>';
+        updateControlsButtonStates(frame);
         return;
       }
       if (actionsState.error) {
@@ -1440,6 +1504,7 @@
         div.className = 'ctrl-empty-msg';
         div.textContent = `Actions unavailable: ${actionsState.error}\n\nEnable 'Game Telemetry Actions' in Star Citizen Options.`;
         container.appendChild(div);
+        updateControlsButtonStates(frame);
         return;
       }
 
@@ -1451,6 +1516,7 @@
           ? "No emotes reported by Star Citizen yet.\n\nTap CONNECT with 'Game Telemetry Actions' enabled in Star Citizen Options."
           : "No actions loaded yet.\n\nTap CONNECT to Star Citizen with 'Game Telemetry Actions' enabled in Star Citizen Options.";
         container.appendChild(div);
+        updateControlsButtonStates(frame);
         return;
       }
 
@@ -1465,13 +1531,30 @@
         for (const spec of section.buttons) {
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'ctrl-action-btn' + (spec.holdable ? ' holdable' : '');
-          btn.textContent = spec.holdable ? `${spec.label}\n[HOLD]` : spec.label;
+          btn.dataset.actionName = spec.actionName;
+          btn.className = 'ctrl-action-btn' +
+            (spec.important ? ' important' : '') +
+            (spec.holdable ? ' holdable' : '') +
+            (spec.requireHoldMs > 0 ? ' safety-hold' : '');
+          btn.textContent = (spec.requireHoldMs > 0 || spec.holdable)
+            ? `${spec.label}\n[HOLD]`
+            : spec.label;
           bindActionButton(btn, spec);
           grid.appendChild(btn);
         }
         container.appendChild(grid);
       }
+    }
+
+    updateControlsButtonStates(frame);
+  }
+
+  function updateControlsButtonStates(frame) {
+    const buttons = document.querySelectorAll('#pinnedActionsContainer button[data-action-name], #controlsGridContainer button[data-action-name]');
+    for (const btn of buttons) {
+      const state = resolveActionToggleState(btn.dataset.actionName, frame);
+      btn.classList.toggle('is-toggle', state !== null);
+      btn.classList.toggle('state-on', state === true);
     }
   }
 
