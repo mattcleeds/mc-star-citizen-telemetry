@@ -16,8 +16,9 @@ A companion **Multi-Function Display (MFD)** and **Touch Controls Deck** for **S
   - **Always-Visible Telemetry**: Top player vitals strip and bottom panel with your active contract/objective & countdown timer, location/jurisdiction, event log, and environment status.
   - **Ship Silhouettes**: Built-in top-down silhouettes for 240+ ships and vehicles inside the shield/hull display.
 - **Touch Controls Deck**:
-  - **MAIN**, **EMOTES**, and **ALL** tabs with a customizable top favourites bar and long-press support for holdable actions.
-  - **Visual Controls Editor** (built into the PC Bridge): Cherry-pick which real Star Citizen actions appear in each situation (including optional dedicated **Copilot** and **Gunner** control layouts), rename button labels, and organize sections. Changes sync live to iPads/browsers and push in one click to USB Android tablets.
+  - **MAIN**, **EMOTES**, and **ALL** tabs in a clean 8-column layout with a multi-row pinned favourites bar and long-press support for holdable actions.
+  - **Live Toggle Illumination & Safety Holds**: Active ON/OFF ship toggles (lights, gear, doors, power, flight assists, etc.) illuminate green automatically, important actions can be highlighted with a high-visibility amber frame, and **SELF DESTRUCT [HOLD]** requires a 1.5-second hold to prevent accidental triggers.
+  - **Visual Controls Editor** (built into the PC Bridge): Manage multiple **Control Profiles** (starting from a protected **DEFAULT** profile), cherry-pick which real Star Citizen actions appear in each situation (including optional dedicated **Copilot** and **Gunner** layouts), drag and drop to organize sections, highlight important buttons, rename labels, copy individual sections between situations, and back up or restore profiles. Changes sync live to iPads/browsers and push automatically to connected USB Android tablets.
 - **Multi-Device Support**: Run any mix of iPads, Android tablets, and browsers at the same time — each screen independently toggles between **MFD** and **CONTROLS**.
 - **Built-in Help & Update Alerts**: The PC Bridge includes a Quick-Start Guide and automatically notifies you when a newer GitHub Release is available.
 
@@ -71,8 +72,13 @@ A companion **Multi-Function Display (MFD)** and **Touch Controls Deck** for **S
 
 1. Open the **Bridge Control Center** on your PC and connect to Star Citizen at least once so it loads and caches the game's live action list.
 2. Switch to the **CONTROLS EDITOR** tab.
-3. Pick any situation on the left (or enable the optional **Copilot** / **Gunner** seat overrides), then toggle **PIN** or **MAIN** on any action, rename button labels, and organize sections.
-4. Click **SAVE & SYNC ALL** to save your layout, live-sync all connected iPads/browsers immediately, and push it to all connected USB Android tablets at once.
+3. Choose a **Profile** at the top — everyone starts with the read-only **DEFAULT** profile (existing custom layouts from earlier versions are preserved as **My Controls**). Switching profiles syncs immediately to all connected tablets, and you can rename or delete custom profiles at any time.
+4. Pick any situation on the left (or enable the optional **Copilot** / **Gunner** seat overrides):
+   - Toggle **PIN** (top favourites bar) or **MAIN** (active section) on any action, and click **★** to highlight important buttons (such as Eject, Flight Ready, ATC, or Landing Gear).
+   - Drag and drop chips to reorder actions, move them between sections, or move them to/from the favourites bar.
+   - Click any label to rename it, use **Copy from…** or **Copy section from…** to reuse layouts across situations, or click **RESET TO DEFAULT** to restore a situation.
+5. Click **SAVE & SYNC ALL** to save your changes (if editing **DEFAULT**, you'll be prompted for a new profile name; if editing a custom profile, you can overwrite it, save as a new profile, or cancel), live-sync all connected iPads/browsers immediately, and push to all connected USB Android tablets at once.
+6. Use **BACKUP PROFILE**, **BACKUP ALL PROFILES**, and **RESTORE PROFILE** to save and restore profile backups in `Documents\My Games\SC Telemetry MFD\Backups` (single-profile and multi-profile backups are supported).
 
 ---
 
